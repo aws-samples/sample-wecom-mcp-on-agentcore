@@ -1,0 +1,15 @@
+{
+  "name": "wecom-mcp-lambda",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OAuth authorization server + MCP data-plane middleware",
+  "comment:deps": "Only lists packages the Lambda runtime does **not** provide. The runtime ships AWS SDK v3, so @aws-sdk/client-ssm and @aws-sdk/client-dynamodb do not need to be bundled. Tested: the runtime only exposes @aws-sdk/client-*; @smithy/* and @aws-crypto/* cannot be required directly (Runtime.ImportModuleError), so they must be bundled. Bundling the whole SDK makes the asset 22 MB, and every one-line code change re-uploads the entire asset, which did not finish within 30 minutes over a cross-border link.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@aws-crypto/sha256-js": "5.2.0",
+    "@smithy/protocol-http": "5.6.2",
+    "@smithy/signature-v4": "5.7.3"
+  }
+}

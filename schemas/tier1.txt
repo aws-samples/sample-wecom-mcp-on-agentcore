@@ -1,0 +1,74 @@
+# Tier 1 tools: always registered in tools/list (dotted method names)
+#
+# Selection: frequent office actions, avoiding methods whose schema is larger than about 15 KB.
+# Adjustments after testing with Quick Desktop on 2026-08-27 are listed at the end.
+
+# Messages / conversations
+message.send
+message.aibot.send
+message.aibot.sessions.list
+chat.messages.list
+chat.groups.list
+
+# Calendar
+calendar.schedules.create
+calendar.schedules.list
+calendar.schedules.search
+calendar.schedules.free.list
+calendar.schedules.cancel
+
+# Meetings
+meeting.create
+meeting.list
+meeting.search
+meeting.rooms.search
+
+# Documents (WeCom online Word documents)
+doc.search
+doc.contents.get
+doc.contents.append
+
+# Sheets
+sheet.get
+sheet.ranges.get
+
+# Smart sheets (lightweight methods only; heavy reads and writes go through discover/invoke)
+smartsheet.records.add
+smartsheet.records.update
+smartsheet.records.query
+
+# Smart pages
+smartpage.create
+smartpage.pages.get
+smartpage.blocks.update
+
+# Drive
+disk.files.search
+disk.files.upload
+disk.files.download
+
+# To-dos
+todo.create
+todo.list
+todo.finish
+
+# Contacts / mail / media
+contact.users.search
+mail.search
+mail.send
+media.upload
+
+# Adjustments after testing with Quick Desktop on 2026-08-27
+#
+# Added smartpage.blocks.update (3.1 KB):
+#   Over remote MCP it is the only method that can write content into a smart page (the other
+#   smartpage write methods only accept a local file path inside the container, which the agent
+#   cannot provide). It used to be reachable only through discover, so Quick first misused
+#   doc.contents.append (the Word document API), then tried pages.overwrite with a path, and only
+#   found this method through discover on the third attempt.
+#
+# Kept even though the description marks them as unavailable over remote MCP:
+#   media.upload / disk.files.upload only accept local file paths. They stay in Tier 1 because
+#   "upload a file" is a frequent intent: the model sees the tool directly, reads that it does not
+#   work remotely and what to use instead, and saves a discover round trip. The note is added
+#   automatically by tools/to_mcp_schema.py.

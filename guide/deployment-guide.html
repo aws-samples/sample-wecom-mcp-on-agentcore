@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Deployment guide for WeCom MCP on Amazon Bedrock AgentCore: prerequisites, deployment, verification, client setup, operations and clean up.">
+  <title>WeCom MCP on Amazon Bedrock AgentCore · Deployment Guide</title>
+  <style>
+    :root {
+      --ink: #172630;
+      --muted: #5a6a74;
+      --canvas: #f4f6f8;
+      --surface: #fff;
+      --soft: #f8fafb;
+      --line: #dbe3e8;
+      --navy: #0f2530;
+      --orange: #ec7211;
+      --orange-soft: #fff4ea;
+      --blue: #0a7ea4;
+      --blue-soft: #eaf6fb;
+      --green: #16734a;
+      --green-soft: #edf8f1;
+      --amber-soft: #fff8e6;
+      --red: #a52b25;
+      --red-soft: #fff1ef;
+      --code-bg: #0f1f28;
+      --code-ink: #e6eef2;
+      --radius: 12px;
+      --sidebar: 260px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 15px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    h1, h2, h3, h4, p { margin-top: 0; }
+    h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.25; margin-bottom: 14px; letter-spacing: -.02em; }
+    h2 { font-size: 23px; line-height: 1.35; margin-bottom: 6px; }
+    h3 { font-size: 17px; margin: 26px 0 10px; }
+    h4 { font-size: 15px; margin: 18px 0 8px; }
+    p { margin-bottom: 12px; }
+    code, pre { font-family: "SFMono-Regular", Menlo, Consolas, monospace; }
+    :not(pre) > code {
+      padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px;
+      background: var(--soft); font-size: .88em; word-break: break-word;
+    }
+    :focus-visible { outline: 3px solid #2596c7; outline-offset: 2px; }
+
+    /* ---------- language visibility ---------- */
+    body[data-lang="en"] [data-lang="zh"],
+    body[data-lang="zh"] [data-lang="en"] { display: none !important; }
+
+    /* ---------- top bar ---------- */
+    .topbar { position: sticky; top: 0; z-index: 50; background: var(--navy); color: #fff; border-bottom: 1px solid rgba(255,255,255,.1); }
+    .topbar-inner { display: flex; align-items: center; gap: 18px; max-width: 1360px; margin: 0 auto; padding: 12px 24px; }
+    .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+    .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--orange); font-weight: 800; font-size: 14px; }
+    .brand-title { font-weight: 700; line-height: 1.2; }
+    .brand-sub { font-size: 12px; color: #a9bcc6; }
+    .switch-group { display: inline-flex; padding: 3px; border-radius: 9px; background: rgba(255,255,255,.1); }
+    .switch-group button { border: 0; border-radius: 7px; padding: 6px 14px; background: transparent; color: #dce7ec; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .switch-group button[aria-pressed="true"] { background: #fff; color: var(--navy); }
+    .progress-track { height: 3px; background: rgba(255,255,255,.08); }
+    .progress-bar { height: 100%; width: 0; background: var(--orange); transition: width .3s; }
+
+    /* ---------- layout ---------- */
+    .shell { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); gap: 32px; max-width: 1360px; margin: 0 auto; padding: 28px 24px 80px; }
+    .sidebar { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 100px); overflow: auto; }
+    .toc-progress { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 0 4px 10px; }
+    .toc-phase { margin: 18px 4px 6px; font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+    .toc { list-style: none; margin: 0; padding: 0; }
+    .toc a { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; font-size: 14px; }
+    .toc a:hover { background: #e9eef1; }
+    .toc a.active { background: #fff; box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
+    .toc .num { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .toc a.done .num { background: var(--green); border-color: var(--green); color: #fff; }
+    .toc a.done .num::before { content: "✓"; }
+    .toc a.done .num span { display: none; }
+    .content { min-width: 0; max-width: 920px; }
+
+    /* ---------- hero ---------- */
+    .hero { padding: 32px 34px; border-radius: var(--radius); background: linear-gradient(135deg, #0f2530 0%, #173b48 100%); color: #fff; }
+    .hero .eyebrow { color: #f6a05a; font-size: 13px; font-weight: 700; letter-spacing: .06em; margin-bottom: 8px; }
+    .hero p { color: #cfdde3; max-width: 700px; }
+    .hero code { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.2); color: #fff; }
+    .hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
+    .stat { padding: 12px 14px; border-radius: 10px; background: rgba(255,255,255,.08); }
+    .stat strong { display: block; font-size: 18px; }
+    .stat span { font-size: 13px; color: #b6c8d0; }
+
+    /* ---------- flow ---------- */
+    .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 18px 0 8px; }
+    .flow-node { position: relative; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; color: var(--muted); }
+    .flow-node strong { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
+    .flow-node:not(:last-child)::after { content: "→"; position: absolute; right: -10px; top: 50%; transform: translate(50%, -50%); color: var(--orange); font-weight: 700; z-index: 1; }
+
+    /* ---------- cards / sections ---------- */
+    .card { margin-top: 22px; padding: 26px 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .phase-title { display: flex; align-items: center; gap: 10px; margin: 46px 0 0; font-size: 13px; font-weight: 700; color: var(--orange); letter-spacing: .06em; }
+    .phase-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .step-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+    .step-index { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--navy); color: #fff; font-weight: 800; }
+    .lead { color: var(--muted); margin: 0; }
+    .step-meta { margin-left: auto; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; background: var(--soft); border: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .done-btn { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: #fff; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .done-btn[aria-pressed="true"] { background: var(--green-soft); border-color: #b5dfc6; color: var(--green); font-weight: 600; }
+
+    /* ---------- lists / tables ---------- */
+    ol.steps { padding-left: 22px; margin: 0 0 12px; }
+    ol.steps > li { margin-bottom: 6px; }
+    ol.steps > li::marker { font-weight: 700; color: var(--muted); }
+    .table-wrap { overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+    th { background: var(--soft); font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    td.k { font-weight: 600; white-space: nowrap; }
+    .checklist { list-style: none; padding: 0; margin: 0 0 8px; }
+    .checklist li { margin-bottom: 8px; }
+    .checklist label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); cursor: pointer; }
+    .checklist input { margin-top: 6px; width: 16px; height: 16px; accent-color: var(--green); flex: none; }
+    .checklist input:checked + span { color: var(--muted); }
+
+    /* ---------- callouts ---------- */
+    .note { margin: 14px 0; padding: 12px 16px; border-radius: 9px; border-left: 4px solid var(--blue); background: var(--blue-soft); font-size: 14px; }
+    .note p:last-child, .note ul:last-child { margin-bottom: 0; }
+    .note ul, .note ol { padding-left: 20px; margin: 6px 0; }
+    .note > strong { display: block; margin-bottom: 2px; }
+    .note.warn { border-color: #d99a1e; background: var(--amber-soft); }
+    .note.danger { border-color: var(--red); background: var(--red-soft); }
+    .note.ok { border-color: var(--green); background: var(--green-soft); }
+    .note.tip { border-color: var(--orange); background: var(--orange-soft); }
+
+    details { margin: 12px 0; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); }
+    details > summary { padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 14px; }
+    details > div { padding: 0 16px 12px; font-size: 14px; }
+
+    /* ---------- code ---------- */
+    .code { position: relative; margin: 10px 0 14px; }
+    .code-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    pre { margin: 0; padding: 14px 16px; overflow-x: auto; border-radius: 9px; background: var(--code-bg); color: var(--code-ink); font-size: 13px; line-height: 1.6; }
+    pre.output { background: #f1f4f6; color: #31434d; border: 1px dashed #c6d2d9; }
+    pre .ph { color: #ffb26b; }
+    pre.output .ph { color: var(--orange); }
+    pre .c { color: #7f98a5; }
+    .copy { position: absolute; top: 8px; right: 8px; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; padding: 2px 9px; background: rgba(255,255,255,.08); color: #cfdde3; font-size: 12px; cursor: pointer; }
+    .copy:hover { background: rgba(255,255,255,.18); }
+    .code:has(.code-label) .copy { top: 31px; }
+
+    .shot { margin: 10px 0 18px; }
+    .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(15,37,48,.06); }
+    .shot a { display: block; cursor: zoom-in; }
+    .shot-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+    .shot-row .shot { margin: 10px 0; }
+    .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .compare > div { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 14px; }
+    .compare h4 { margin-top: 0; }
+    .compare ul { margin: 0; padding-left: 18px; }
+
+    footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .flow { grid-template-columns: 1fr; }
+      .flow-node:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -14px; transform: translateX(50%); }
+      .hero-stats, .compare, .shot-row { grid-template-columns: 1fr; }
+      .brand-sub { display: none; }
+    }
+    @media (max-width: 640px) {
+      .card { padding: 20px 18px; }
+      .step-head { flex-wrap: wrap; }
+      .step-meta { margin-left: 52px; flex-direction: row; }
+    }
+    @media print {
+      .topbar, .sidebar, .copy, .done-btn { display: none !important; }
+      .shell { display: block; padding: 0; }
+      .card { break-inside: avoid-page; border-color: #ccc; }
+      pre { white-space: pre-wrap; background: #f4f4f4; color: #111; }
+      pre .ph { color: #b84d0b; }
+      .hero { background: none; color: #000; border: 1px solid #ccc; }
+      .hero p, .stat span { color: #333; }
+    }
+  </style>
+</head>
+<body data-lang="en">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">WM</div>
+        <div>
+          <div class="brand-title">WeCom MCP on Amazon Bedrock AgentCore</div>
+          <div class="brand-sub"><span data-lang="en">Deployment Guide</span><span data-lang="zh">部署指南</span></div>
+        </div>
+      </div>
+      <div class="switch-group" role="group" aria-label="Language">
+        <button type="button" data-set-lang="en" aria-pressed="true">English</button>
+        <button type="button" data-set-lang="zh" aria-pressed="false">中文</button>
+      </div>
+    </div>
+    <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Contents">
+      <div class="toc-progress"><span><span data-lang="en">Progress</span><span data-lang="zh">部署进度</span></span><span id="progressText">0 / 8</span></div>
+      <nav>
+        <div class="toc-phase"><span data-lang="en">OVERVIEW</span><span data-lang="zh">概览</span></div>
+        <ul class="toc">
+          <li><a href="#overview"><span class="num"><span>·</span></span><span data-lang="en">How it works</span><span data-lang="zh">方案与流程</span></a></li>
+        </ul>
+        <div class="toc-phase"><span data-lang="en">DEPLOY</span><span data-lang="zh">部署步骤</span></div>
+        <ul class="toc">
+          <li><a href="#s1" data-step-link="s1"><span class="num"><span>1</span></span><span data-lang="en">Before you begin</span><span data-lang="zh">开始前准备</span></a></li>
+          <li><a href="#s2" data-step-link="s2"><span class="num"><span>2</span></span><span data-lang="en">Install dependencies</span><span data-lang="zh">安装依赖</span></a></li>
+          <li><a href="#s3" data-step-link="s3"><span class="num"><span>3</span></span><span data-lang="en">Bootstrap CDK</span><span data-lang="zh">初始化 CDK</span></a></li>
+          <li><a href="#s4" data-step-link="s4"><span class="num"><span>4</span></span><span data-lang="en">Deploy</span><span data-lang="zh">部署</span></a></li>
+          <li><a href="#s5" data-step-link="s5"><span class="num"><span>5</span></span><span data-lang="en">Verify</span><span data-lang="zh">验证</span></a></li>
+          <li><a href="#s6" data-step-link="s6"><span class="num"><span>6</span></span><span data-lang="en">Subscribe to alarms</span><span data-lang="zh">订阅告警</span></a></li>
+        </ul>
+        <div class="toc-phase"><span data-lang="en">ROLL OUT</span><span data-lang="zh">上线</span></div>
+        <ul class="toc">
+          <li><a href="#s7" data-step-link="s7"><span class="num"><span>7</span></span><span data-lang="en">Connect clients</span><span data-lang="zh">连接客户端</span></a></li>
+          <li><a href="#s8" data-step-link="s8"><span class="num"><span>8</span></span><span data-lang="en">Brief your users</span><span data-lang="zh">告知使用者</span></a></li>
+        </ul>
+        <div class="toc-phase"><span data-lang="en">OPERATE</span><span data-lang="zh">运维</span></div>
+        <ul class="toc">
+          <li><a href="#ops"><span class="num"><span>·</span></span><span data-lang="en">Operations</span><span data-lang="zh">日常运维</span></a></li>
+          <li><a href="#options"><span class="num"><span>·</span></span><span data-lang="en">Deployment options</span><span data-lang="zh">部署参数</span></a></li>
+          <li><a href="#faq"><span class="num"><span>·</span></span><span data-lang="en">Troubleshooting</span><span data-lang="zh">常见问题</span></a></li>
+          <li><a href="#cleanup"><span class="num"><span>·</span></span><span data-lang="en">Clean up</span><span data-lang="zh">清理与卸载</span></a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <!-- ================= Overview ================= -->
+      <section class="hero" id="overview">
+        <div class="eyebrow">DEPLOYMENT GUIDE</div>
+        <h1 data-lang="en">Deploy WeCom MCP on AgentCore</h1>
+        <h1 data-lang="zh">部署 WeCom MCP on AgentCore</h1>
+        <p data-lang="en">Eight steps take you from an empty AWS account to a remote MCP endpoint that Amazon Quick, Kiro, Claude Code and Codex can use. Every call runs under the WeCom identity of the user who made it. Use the switch in the top right to change the language.</p>
+        <p data-lang="zh">8 个步骤，从空的 AWS 账号到一个可供 Amazon Quick、Kiro、Claude Code、Codex 使用的远程 MCP 端点。每次调用都以发起者本人的企业微信身份执行。右上角可切换语言。</p>
+        <div class="hero-stats">
+          <div class="stat"><strong data-lang="en">About 45 min</strong><strong data-lang="zh">约 45 分钟</strong><span data-lang="en">About 15 min of it is waiting</span><span data-lang="zh">其中约 15 分钟是等待</span></div>
+          <div class="stat"><strong data-lang="en">One command</strong><strong data-lang="zh">一条部署命令</strong><span data-lang="en">Idempotent, safe to re-run</span><span data-lang="zh">幂等，失败可直接重跑</span></div>
+          <div class="stat"><strong data-lang="en">Per-user identity</strong><strong data-lang="zh">按人身份</strong><span data-lang="en">One credential per user, KMS-encrypted</span><span data-lang="zh">每人一份凭证，KMS 加密</span></div>
+        </div>
+      </section>
+
+      <div class="flow" aria-label="Request flow">
+        <div class="flow-node"><strong data-lang="en">MCP client</strong><strong data-lang="zh">MCP 客户端</strong>Quick / Kiro / Claude Code / Codex</div>
+        <div class="flow-node"><strong>CloudFront + API Gateway</strong><span data-lang="en">HTTPS entry point</span><span data-lang="zh">HTTPS 入口</span></div>
+        <div class="flow-node"><strong>OAuth Lambda</strong><span data-lang="en">DCR, WeCom QR sign-in, tokens</span><span data-lang="zh">DCR、企业微信扫码、令牌签发</span></div>
+        <div class="flow-node"><strong>Middleware Lambda</strong><span data-lang="en">Verifies token, calls runtime with SigV4</span><span data-lang="zh">校验令牌，SigV4 调用 Runtime</span></div>
+        <div class="flow-node"><strong>AgentCore Runtime</strong><span data-lang="en"><code>wecom-cli</code> calls WeCom as the user</span><span data-lang="zh"><code>wecom-cli</code> 以用户身份调企业微信</span></div>
+      </div>
+
+      <div class="compare">
+        <div>
+          <h4>Kiro / Claude Code / Codex</h4>
+          <ul data-lang="en">
+            <li>Add <strong>only the URL</strong></li>
+            <li>Dynamic client registration, browser QR sign-in</li>
+            <li>Tokens refresh automatically</li>
+          </ul>
+          <ul data-lang="zh">
+            <li><strong>只填 URL</strong></li>
+            <li>动态客户端注册，浏览器扫码授权</li>
+            <li>令牌自动续期</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Amazon Quick</h4>
+          <ul data-lang="en">
+            <li>Admin creates <strong>one connector</strong> with the default OAuth app</li>
+            <li>Appears automatically in Quick Desktop</li>
+            <li>Requires Quick Enterprise</li>
+          </ul>
+          <ul data-lang="zh">
+            <li>管理员建<strong>一次连接器</strong>，用默认 OAuth 应用</li>
+            <li>自动出现在 Quick Desktop 里</li>
+            <li>需要 Quick Enterprise 订阅</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase-title"><span data-lang="en">DEPLOY</span><span data-lang="zh">部署步骤</span></div>
+
+      <!-- ================= Step 1 ================= -->
+      <section class="card step" id="s1">
+        <div class="step-head">
+          <div class="step-index">1</div>
+          <div>
+            <h2><span data-lang="en">Before you begin</span><span data-lang="zh">开始前准备</span></h2>
+            <p class="lead" data-lang="en">Check every item. A missing item usually surfaces only late in the deployment.</p>
+            <p class="lead" data-lang="zh">逐项打勾。缺任何一项，通常要到部署后期才会报错。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~10 min</span><span class="badge" data-lang="zh">约 10 分钟</span><button class="done-btn" type="button" data-done="s1" aria-pressed="false"></button></div>
+        </div>
+        <ul class="checklist">
+          <li><label><input type="checkbox" data-check="region"><span data-lang="en">An AWS account and a Region where <strong>Amazon Bedrock AgentCore</strong> is available. If you use Amazon Quick, the Region must also support Quick MCP connectors. CodeBuild has no ARM build environment in eu-west-2 (London), so deploy from an ARM64 machine in that Region.</span><span data-lang="zh">AWS 账号，所选区域支持 <strong>Amazon Bedrock AgentCore</strong>。使用 Amazon Quick 时，该区域还要支持 Quick 的 MCP 连接器。eu-west-2（伦敦）区域的 CodeBuild 没有 ARM 构建环境，在该区域部署请使用 ARM64 机器。</span></label></li>
+          <li><label><input type="checkbox" data-check="quick"><span data-lang="en">If you use Amazon Quick: a <strong>Quick Enterprise</strong> subscription.</span><span data-lang="zh">使用 Amazon Quick 时：有 <strong>Quick Enterprise</strong> 订阅。</span></label></li>
+          <li><label><input type="checkbox" data-check="tools"><span data-lang="en"><strong>AWS CLI v2</strong> configured with credentials, <strong>Node.js 20</strong> or later, <strong>Python 3</strong>, and the <code>zip</code> command (used by the CodeBuild build path).</span><span data-lang="zh">已安装并配置好凭证的 <strong>AWS CLI v2</strong>、<strong>Node.js 20</strong> 或更高版本、<strong>Python 3</strong>，以及 <code>zip</code> 命令（CodeBuild 构建路径会用到）。</span></label></li>
+          <li><label><input type="checkbox" data-check="iam"><span data-lang="en">The deploying IAM identity can create the resources listed below. For the AgentCore execution role and the runtime log groups, the deploy script also needs <code>iam:CreateRole</code>, <code>iam:GetRole</code>, <code>iam:PutRolePolicy</code>, <code>iam:UpdateAssumeRolePolicy</code>, <code>iam:PassRole</code>, <code>logs:CreateLogGroup</code>, <code>logs:PutRetentionPolicy</code> and <code>logs:PutMetricFilter</code>.</span><span data-lang="zh">部署用的 IAM 身份能创建下面列出的资源。为创建 AgentCore 执行角色和 Runtime 日志组，部署脚本还需要 <code>iam:CreateRole</code>、<code>iam:GetRole</code>、<code>iam:PutRolePolicy</code>、<code>iam:UpdateAssumeRolePolicy</code>、<code>iam:PassRole</code>、<code>logs:CreateLogGroup</code>、<code>logs:PutRetentionPolicy</code> 和 <code>logs:PutMetricFilter</code> 权限。</span></label></li>
+          <li><label><input type="checkbox" data-check="wecom"><span data-lang="en">A WeCom administrator has added this service to the <strong>read-permission approval-exempt list</strong>.</span><span data-lang="zh">企业微信管理员已把本服务加入<strong>读取类权限免审名单</strong>。</span></label></li>
+        </ul>
+        <div class="code"><div class="code-label"><span data-lang="en">Self-check: each command must print a result</span><span data-lang="zh">自检：每条命令都要有输出</span></div><pre><code>aws sts get-caller-identity
+node -v
+python3 -V</code></pre></div>
+        <details>
+          <summary><span data-lang="en">Resources created by the deployment</span><span data-lang="zh">部署会创建哪些资源</span></summary>
+          <div>
+            <p data-lang="en">CloudFormation stack, IAM roles, Lambda functions, API Gateway HTTP API, CloudFront distribution, DynamoDB tables, KMS key, Secrets Manager secrets, SSM parameters, ECR repository, CodeBuild project, S3 bucket, CloudWatch alarms and log groups, SNS topic and an AgentCore Runtime. Without permission to create IAM roles, the deployment fails after more than ten minutes.</p>
+            <p data-lang="zh">CloudFormation 栈、IAM 角色、Lambda 函数、API Gateway HTTP API、CloudFront 分发、DynamoDB 表、KMS 密钥、Secrets Manager 密钥、SSM 参数、ECR 仓库、CodeBuild 项目、S3 桶、CloudWatch 告警和日志组、SNS 主题，以及 AgentCore Runtime。缺少创建 IAM 角色的权限时，部署要跑十几分钟才会失败。</p>
+          </div>
+        </details>
+        <div class="note warn">
+          <strong data-lang="en">Do not skip the approval-exempt list</strong><strong data-lang="zh">免审名单不能省</strong>
+          <span data-lang="en">Without it, users can scan the QR code and receive a token, but WeCom rejects every actual call. It looks like an outage but is a permission issue.</span>
+          <span data-lang="zh">没有加的话，用户能扫码成功、能拿到令牌，但每一次实际调用都被企业微信拒绝。看起来像服务故障，实际是权限没批。</span>
+        </div>
+      </section>
+
+      <!-- ================= Step 2 ================= -->
+      <section class="card step" id="s2">
+        <div class="step-head">
+          <div class="step-index">2</div>
+          <div>
+            <h2><span data-lang="en">Install dependencies</span><span data-lang="zh">安装依赖</span></h2>
+            <p class="lead" data-lang="en">Run once from the repository root.</p>
+            <p class="lead" data-lang="zh">在仓库根目录执行一次。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~5 min</span><span class="badge" data-lang="zh">约 5 分钟</span><button class="done-btn" type="button" data-done="s2" aria-pressed="false"></button></div>
+        </div>
+        <div class="code"><pre><code>cd infra   &amp;&amp; npm install            &amp;&amp; cd ..
+cd lambda  &amp;&amp; npm install --omit=dev &amp;&amp; cd ..
+cd scripts &amp;&amp; npm install            &amp;&amp; cd ..   <span class="c"># operations scripts</span>
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install boto3</code></pre></div>
+        <div class="note ok"><span data-lang="en"><strong>Expected:</strong> no <code>ERR!</code> or <code>error</code> in the output.</span><span data-lang="zh"><strong>预期结果：</strong>输出中没有 <code>ERR!</code> 或 <code>error</code>。</span></div>
+      </section>
+
+      <!-- ================= Step 3 ================= -->
+      <section class="card step" id="s3">
+        <div class="step-head">
+          <div class="step-index">3</div>
+          <div>
+            <h2><span data-lang="en">Bootstrap CDK</span><span data-lang="zh">初始化 CDK</span></h2>
+            <p class="lead" data-lang="en">Once per account and Region. Already bootstrapped environments are skipped.</p>
+            <p class="lead" data-lang="zh">每个账号每个区域只需一次，已初始化过的会直接跳过。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~5 min</span><span class="badge" data-lang="zh">约 5 分钟</span><button class="done-btn" type="button" data-done="s3" aria-pressed="false"></button></div>
+        </div>
+        <div class="code"><pre><code>export AWS_REGION=<span class="ph">&lt;region&gt;</span>
+cd infra &amp;&amp; npx cdk bootstrap &amp;&amp; cd ..</code></pre></div>
+        <div class="note tip">
+          <strong data-lang="en">Set AWS_REGION once for bootstrap</strong><strong data-lang="zh">bootstrap 前设置一次 AWS_REGION</strong>
+          <span data-lang="en"><code>deploy.sh</code> exports the Region from <code>--region</code> for CDK, but <code>cdk bootstrap</code> runs before it and still reads <code>AWS_REGION</code>, so set it once here.</span>
+          <span data-lang="zh"><code>deploy.sh</code> 会把 <code>--region</code> 导出给 CDK 使用，但 <code>cdk bootstrap</code> 在它之前执行，仍然读取 <code>AWS_REGION</code>，所以这里要设置一次。</span>
+        </div>
+        <div class="note ok"><span data-lang="en"><strong>Expected:</strong> <code>Environment aws://&lt;account&gt;/&lt;region&gt; bootstrapped</code></span><span data-lang="zh"><strong>预期结果：</strong><code>Environment aws://&lt;账号&gt;/&lt;区域&gt; bootstrapped</code></span></div>
+      </section>
+
+      <!-- ================= Step 4 ================= -->
+      <section class="card step" id="s4">
+        <div class="step-head">
+          <div class="step-index">4</div>
+          <div>
+            <h2><span data-lang="en">Deploy</span><span data-lang="zh">部署</span></h2>
+            <p class="lead" data-lang="en">One command builds the image, deploys the stack and creates the AgentCore Runtime.</p>
+            <p class="lead" data-lang="zh">一条命令完成镜像构建、栈部署和 AgentCore Runtime 创建。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~15 min</span><span class="badge" data-lang="zh">约 15 分钟</span><button class="done-btn" type="button" data-done="s4" aria-pressed="false"></button></div>
+        </div>
+        <div class="code"><pre><code>bash scripts/run-deploy.sh --region <span class="ph">&lt;region&gt;</span></code></pre></div>
+        <p data-lang="en"><code>run-deploy.sh</code> detects the AWS CLI, a container runtime (docker, finch, podman or nerdctl) and a Python with boto3, then calls <code>scripts/deploy.sh</code>. Expected output, in order:</p>
+        <p data-lang="zh"><code>run-deploy.sh</code> 会自动探测 AWS CLI、容器运行时（docker、finch、podman 或 nerdctl）和装有 boto3 的 Python，再调用 <code>scripts/deploy.sh</code>。依次应看到：</p>
+        <div class="code"><pre class="output"><code>▸ ① Preflight checks                      <span class="c"># account / region / architecture</span>
+▸ ② Signing root key                      <span class="c"># SSM state-secret</span>
+▸ ③ CDK deploy                            <span class="c"># ✅  WecomMcpOnAgentCore</span>
+▸ ④ Build and push image (local|codebuild)
+▸ ⑤ AgentCore Runtime                     <span class="c"># runtime: READY / endpoint: READY</span>
+▸ ⑥ Write back Lambda configuration
+Deployment complete
+  MCP endpoint     <span class="ph">https://xxxxxxxx.cloudfront.net/mcp</span></code></pre></div>
+        <div class="note ok"><span data-lang="en"><strong>Record the endpoint.</strong> Every later step uses it.</span><span data-lang="zh"><strong>记下打印出的端点</strong>，后续每一步都要用到。</span></div>
+        <details>
+          <summary><span data-lang="en">Why step ④ may say codebuild</span><span data-lang="zh">第④步显示 codebuild 是正常的</span></summary>
+          <div>
+            <p data-lang="en">AgentCore Runtime runs only ARM64 images. If the machine is ARM64 (macOS on Apple Silicon or Linux aarch64) and a container runtime responds, the image is built locally. Otherwise the script builds it with AWS CodeBuild on ARM, which takes 3 to 6 minutes and needs no local container runtime. Both paths produce the same image.</p>
+            <p data-lang="zh">AgentCore Runtime 只运行 ARM64 镜像。本机是 ARM64（Apple Silicon 上的 macOS 或 Linux aarch64）且容器运行时可用时，在本机构建；否则自动改用 AWS CodeBuild（ARM）构建，约 3 到 6 分钟，本机不需要容器运行时。两种方式产出的镜像相同。</p>
+          </div>
+        </details>
+        <details>
+          <summary><span data-lang="en">If the deployment fails</span><span data-lang="zh">部署失败怎么办</span></summary>
+          <div>
+            <p data-lang="en">The script is idempotent. Re-run the same command; completed steps are skipped and no duplicate resources are created. To update only Lambda and infrastructure without rebuilding the image, add <code>--skip-image</code>.</p>
+            <p data-lang="zh">脚本幂等，直接重跑同一条命令即可，已完成的步骤会跳过，不会产生重复资源。只更新 Lambda 与基础设施、不重建镜像时，加 <code>--skip-image</code>。</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================= Step 5 ================= -->
+      <section class="card step" id="s5">
+        <div class="step-head">
+          <div class="step-index">5</div>
+          <div>
+            <h2><span data-lang="en">Verify</span><span data-lang="zh">验证</span></h2>
+            <p class="lead" data-lang="en">Confirm that OAuth metadata is published and that MCP requires a token.</p>
+            <p class="lead" data-lang="zh">确认 OAuth 元数据已发布，且 MCP 接口要求令牌。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~2 min</span><span class="badge" data-lang="zh">约 2 分钟</span><button class="done-btn" type="button" data-done="s5" aria-pressed="false"></button></div>
+        </div>
+        <div class="code"><pre><code>curl -s -o /dev/null -w '%{http_code}\n' https://<span class="ph">&lt;endpoint&gt;</span>/.well-known/oauth-authorization-server
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<span class="ph">&lt;endpoint&gt;</span>/mcp -d '{}'</code></pre></div>
+        <div class="note ok">
+          <span data-lang="en"><strong>Expected:</strong> the first command returns <code>200</code>, the second returns <code>401</code>. The second request has no token on purpose, so <code>401</code> confirms that authentication is enforced.</span>
+          <span data-lang="zh"><strong>预期结果：</strong>第一条返回 <code>200</code>，第二条返回 <code>401</code>。第二条故意不带令牌，返回 <code>401</code> 说明鉴权生效。</span>
+        </div>
+      </section>
+
+      <!-- ================= Step 6 ================= -->
+      <section class="card step" id="s6">
+        <div class="step-head">
+          <div class="step-index">6</div>
+          <div>
+            <h2><span data-lang="en">Subscribe to alarms</span><span data-lang="zh">订阅告警</span></h2>
+            <p class="lead" data-lang="en">The SNS topic has no subscribers by default, so alarms are not delivered until you subscribe.</p>
+            <p class="lead" data-lang="zh">SNS 主题默认没有订阅者，不订阅就收不到告警。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~3 min</span><span class="badge" data-lang="zh">约 3 分钟</span><button class="done-btn" type="button" data-done="s6" aria-pressed="false"></button></div>
+        </div>
+        <p data-lang="en">The stack creates three alarms: credential write-back failure, and one for each of the two Lambda functions that fires on the error count (5 or more errors in 5 minutes). The write-back alarm reads a CRITICAL metric filter on the runtime log groups. The deploy script creates these log groups in advance and attaches the filter during deployment, so you do not need to re-run it.</p>
+        <p data-lang="zh">栈内有三个告警：凭证回写失败，以及两个 Lambda 各一个，按错误次数触发（5 分钟内 5 次或以上）。凭证回写告警读取 Runtime 日志组上的 CRITICAL 指标过滤器。部署脚本会预先创建这些日志组，并在部署过程中挂上过滤器，不需要再重跑一次。</p>
+        <div class="code"><pre><code>aws sns list-topics --region <span class="ph">&lt;region&gt;</span> --query 'Topics[?contains(TopicArn,`WecomMcp`)]'
+aws sns subscribe --topic-arn <span class="ph">&lt;topic-arn&gt;</span> --protocol email \
+  --notification-endpoint <span class="ph">&lt;ops-email&gt;</span> --region <span class="ph">&lt;region&gt;</span></code></pre></div>
+        <div class="note ok"><span data-lang="en"><strong>Expected:</strong> a confirmation email from AWS. Confirm the subscription.</span><span data-lang="zh"><strong>预期结果：</strong>邮箱收到 AWS 的确认邮件，点击确认。</span></div>
+        <div class="note warn">
+          <strong data-lang="en">The write-back alarm matters most</strong><strong data-lang="zh">凭证回写失败告警最重要</strong>
+          <span data-lang="en">A lost credential forces the user to re-authorize, which risks losing edit access to existing objects (see step 8).</span>
+          <span data-lang="zh">凭证丢失后用户必须重新授权，有可能失去对已有对象的编辑权限（见第 8 步）。</span>
+        </div>
+      </section>
+
+      <div class="phase-title"><span data-lang="en">ROLL OUT</span><span data-lang="zh">上线</span></div>
+
+      <!-- ================= Step 7 ================= -->
+      <section class="card step" id="s7">
+        <div class="step-head">
+          <div class="step-index">7</div>
+          <div>
+            <h2><span data-lang="en">Connect clients</span><span data-lang="zh">连接客户端</span></h2>
+            <p class="lead" data-lang="en">Pick the section for your client. Replace <code>&lt;endpoint&gt;</code> with the domain from step 4.</p>
+            <p class="lead" data-lang="zh">按所用客户端选对应小节。把 <code>&lt;endpoint&gt;</code> 换成第 4 步得到的域名。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~5 min</span><span class="badge" data-lang="zh">约 5 分钟</span><button class="done-btn" type="button" data-done="s7" aria-pressed="false"></button></div>
+        </div>
+
+        <h3>7.1 Kiro / Claude Code / Codex</h3>
+        <p data-lang="en">These clients support MCP OAuth with dynamic client registration, so the URL is all they need. On first use the client receives <code>401</code>, discovers the authorization server (RFC 9728), registers itself and opens the WeCom QR page in the browser. Kiro and Claude Code accept this <code>mcpServers</code> JSON:</p>
+        <p data-lang="zh">这些客户端支持 MCP OAuth 动态客户端注册，只需填 URL。首次使用时客户端收到 <code>401</code>，按 RFC 9728 发现授权服务器、自动注册，再在浏览器打开企业微信扫码页。Kiro 和 Claude Code 使用下面的 <code>mcpServers</code> JSON：</p>
+        <div class="code"><pre><code>{
+  "mcpServers": {
+    "wecom": { "type": "http", "url": "https://<span class="ph">&lt;endpoint&gt;</span>/mcp" }
+  }
+}</code></pre></div>
+        <p data-lang="en">Codex reads MCP servers from <code>~/.codex/config.toml</code>:</p>
+        <p data-lang="zh">Codex 从 <code>~/.codex/config.toml</code> 读取 MCP 服务器：</p>
+        <div class="code"><pre><code>[mcp_servers.wecom]
+url = "https://<span class="ph">&lt;endpoint&gt;</span>/mcp"</code></pre></div>
+
+        <h3><span data-lang="en">7.2 Amazon Quick (web and Desktop)</span><span data-lang="zh">7.2 Amazon Quick（网页端与 Desktop）</span></h3>
+        <p data-lang="en">An administrator creates the connector once. Quick registers itself through dynamic client registration, so no client ID or secret is needed. The connector also appears automatically in Quick Desktop under the same Quick account. Screenshots below are from the Chinese console; English labels are given in the text.</p>
+        <p data-lang="zh">管理员建一次连接器即可。Quick 通过动态客户端注册自动完成注册，不需要填 Client ID 或 Client Secret。该连接器会自动出现在同一 Quick 账号的 Quick Desktop 里。</p>
+
+        <h4><span data-lang="en">① Open Connectors and create a cloud connector</span><span data-lang="zh">① 打开连接器，创建云连接器</span></h4>
+        <p data-lang="en">In the left navigation choose <strong>Customize</strong>, open the <strong>Connectors</strong> tab, then choose <strong>Create</strong> → <strong>Cloud connector</strong>.</p>
+        <p data-lang="zh">左侧导航选 <strong>自定义</strong>，打开 <strong>连接器</strong> 标签页，点右下方 <strong>创建</strong> → <strong>云连接器</strong>。</p>
+        <figure class="shot"><a href="images/quick-01-connectors.png" target="_blank" rel="noopener"><img src="images/quick-01-connectors.png" alt="Quick Customize page, Connectors tab, Create button" loading="lazy"></a></figure>
+
+        <h4><span data-lang="en">② Choose Model Context Protocol</span><span data-lang="zh">② 选择 Model Context Protocol</span></h4>
+        <figure class="shot"><a href="images/quick-02-choose-mcp.png" target="_blank" rel="noopener"><img src="images/quick-02-choose-mcp.png" alt="Create cloud connector dialog with Model Context Protocol highlighted" loading="lazy"></a></figure>
+
+        <h4><span data-lang="en">③ Enter connection details</span><span data-lang="zh">③ 填写连接详细信息</span></h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th><span data-lang="en">Field</span><span data-lang="zh">字段</span></th><th><span data-lang="en">Value</span><span data-lang="zh">值</span></th></tr></thead>
+            <tbody>
+              <tr><td class="k"><span data-lang="en">Name</span><span data-lang="zh">名称</span></td><td><span data-lang="en">For example, <code>wecom</code></span><span data-lang="zh">例如 <code>wecom</code></span></td></tr>
+              <tr><td class="k"><span data-lang="en">Description</span><span data-lang="zh">描述</span></td><td><span data-lang="en">Optional, for example <code>wecom mcp</code></span><span data-lang="zh">可选，例如 <code>wecom mcp</code></span></td></tr>
+              <tr><td class="k"><span data-lang="en">MCP server endpoint</span><span data-lang="zh">MCP 服务器端点</span></td><td><code>https://&lt;endpoint&gt;/mcp</code></td></tr>
+              <tr><td class="k"><span data-lang="en">Connection type</span><span data-lang="zh">连接类型</span></td><td><span data-lang="en">Public network</span><span data-lang="zh">公有网络</span></td></tr>
+              <tr><td class="k"><span data-lang="en">Auth server connection type</span><span data-lang="zh">身份验证连接类型</span></td><td><span data-lang="en">Public network</span><span data-lang="zh">公有网络</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p data-lang="en">Choose <strong>Continue</strong>.</p>
+        <p data-lang="zh">点 <strong>继续</strong>。</p>
+        <figure class="shot"><a href="images/quick-03-details.png" target="_blank" rel="noopener"><img src="images/quick-03-details.png" alt="MCP connection details form" loading="lazy"></a></figure>
+
+        <h4><span data-lang="en">④ Keep the default OAuth app</span><span data-lang="zh">④ 身份验证配置保持「默认 OAuth 应用」</span></h4>
+        <p data-lang="en">Quick has discovered the authorization server and registered itself. Leave <strong>Authentication configuration</strong> set to <strong>Default OAuth app</strong> and choose <strong>Continue</strong>.</p>
+        <p data-lang="zh">此时 Quick 已自动发现授权服务器并完成注册。<strong>身份验证配置</strong>保持 <strong>默认 OAuth 应用</strong>，点 <strong>继续</strong>。</p>
+        <figure class="shot"><a href="images/quick-04-auth.png" target="_blank" rel="noopener"><img src="images/quick-04-auth.png" alt="Authentication configuration set to default OAuth app" loading="lazy"></a></figure>
+
+        <h4><span data-lang="en">⑤ Sign in and scan the QR code with WeCom</span><span data-lang="zh">⑤ 登录，用企业微信扫码</span></h4>
+        <p data-lang="en">Choose <strong>Sign in</strong>. A new browser tab opens the WeCom authorization page served by your deployment. Scan the QR code with WeCom within 5 minutes. When WeCom asks about the bot, create one the first time; later, always choose <strong>bind existing bot</strong> (see step 8).</p>
+        <p data-lang="zh">点 <strong>登录</strong>，浏览器新标签页会打开本服务的企业微信授权页。5 分钟内用企业微信扫码。企业微信问到机器人时，首次授权新建；之后一律选「绑定已有机器人」（见第 8 步）。</p>
+        <div class="shot-row">
+          <figure class="shot"><a href="images/quick-05-sign-in.png" target="_blank" rel="noopener"><img src="images/quick-05-sign-in.png" alt="Sign in step with the Sign in button" loading="lazy"></a></figure>
+          <figure class="shot"><a href="images/quick-06-wecom-qr.png" target="_blank" rel="noopener"><img src="images/quick-06-wecom-qr.png" alt="WeCom QR authorization page" loading="lazy"></a></figure>
+        </div>
+
+        <h4><span data-lang="en">⑥ Review permissions and share</span><span data-lang="zh">⑥ 确认权限并共享</span></h4>
+        <p data-lang="en">After the scan, Quick returns to the wizard. Review the tools on the <strong>Permissions</strong> step, then use <strong>Share (optional)</strong> to share the connector with users.</p>
+        <p data-lang="zh">扫码完成后回到 Quick 向导。在 <strong>权限</strong> 步骤确认工具，再在 <strong>共享（可选）</strong> 步骤把连接器共享给使用者。</p>
+        <div class="note ok"><span data-lang="en"><strong>Expected:</strong> each user who uses the connector for the first time is sent to the same QR page and authorizes under their own WeCom identity. Tokens refresh automatically.</span><span data-lang="zh"><strong>预期结果：</strong>每位使用者首次使用该连接器时都会被引导到同样的扫码页，以自己的企业微信身份授权，之后令牌自动续期。</span></div>
+      </section>
+
+      <!-- ================= Step 8 ================= -->
+      <section class="card step" id="s8">
+        <div class="step-head">
+          <div class="step-index">8</div>
+          <div>
+            <h2><span data-lang="en">Brief your users</span><span data-lang="zh">告知使用者</span></h2>
+            <p class="lead" data-lang="en">One WeCom behavior decides whether users keep edit access to what they create.</p>
+            <p class="lead" data-lang="zh">企业微信的一个平台行为，决定用户能否保留对自己所建对象的编辑权限。</p>
+          </div>
+          <div class="step-meta"><span class="badge" data-lang="en">~2 min</span><span class="badge" data-lang="zh">约 2 分钟</span><button class="done-btn" type="button" data-done="s8" aria-pressed="false"></button></div>
+        </div>
+        <p data-lang="en">After scanning, WeCom asks whether to <strong>create a new bot</strong> or <strong>bind an existing bot</strong>. The first authorization must create one. WeCom allows edits only on objects created by the same bot, so choosing a new bot later can permanently lose edit access to existing documents, sheets and events. If a user chooses a new bot and the old credential still works, the service keeps using the old credential and stores the new one unused as a separate secret, which is not deleted automatically (about USD 0.40 per month). If the old credential no longer works, the service uses the new bot and edit access to objects created by the old bot is lost.</p>
+        <p data-lang="zh">扫码后企业微信会问：<strong>新建机器人</strong>，还是<strong>绑定已有机器人</strong>。首次授权只能新建。企业微信只允许修改同一机器人创建的对象，之后选新建可能永久失去对旧文档、表格、日程的编辑权限。如果用户选了新建，而旧凭证仍然有效，服务会继续使用旧凭证，新凭证作为一条单独的 Secret 闲置，不会自动删除（约 0.40 美元/月）。如果旧凭证已失效，服务改用新机器人，对旧机器人所建对象的编辑权限随之丢失。</p>
+        <div class="note tip">
+          <strong data-lang="en">Tell users two things</strong><strong data-lang="zh">只需告诉使用者两句话</strong>
+          <ol data-lang="en">
+            <li>OAuth clients refresh tokens automatically, so re-authorization is rarely needed.</li>
+            <li>If you must re-authorize, choose <strong>bind existing bot</strong> and select the original one. Never create a new bot.</li>
+          </ol>
+          <ol data-lang="zh">
+            <li>走 OAuth 的客户端会自动续期令牌，正常情况下不需要重新授权。</li>
+            <li>万一需要重新授权，选「绑定已有机器人」并选中原来那个，不要新建。</li>
+          </ol>
+        </div>
+        <div class="note warn">
+          <strong data-lang="en">One client per user</strong><strong data-lang="zh">每位用户只能用一个客户端</strong>
+          <span data-lang="en">The service keeps one refresh token record per user. If the same person signs in from a second client (for example Amazon Quick and Kiro), the first client's next refresh is detected as token reuse, the user's refresh token is revoked, and both clients must sign in again.</span>
+          <span data-lang="zh">服务为每位用户只保存一条刷新令牌记录。同一个人在第二个客户端登录后（例如 Amazon Quick 和 Kiro），第一个客户端下次续期会被判定为令牌重放，该用户的刷新令牌被吊销，两个客户端都要重新登录。</span>
+        </div>
+      </section>
+
+      <div class="phase-title"><span data-lang="en">OPERATE</span><span data-lang="zh">运维</span></div>
+
+      <!-- ================= Operations ================= -->
+      <section class="card" id="ops">
+        <h2><span data-lang="en">Operations</span><span data-lang="zh">日常运维</span></h2>
+        <div class="code"><pre><code><span class="c"># List authorized users</span>
+node scripts/mint-token.js --list --region <span class="ph">&lt;region&gt;</span>
+
+<span class="c"># Debugging only: issue a stateless test access token. It cannot be revoked; never give it to end users.</span>
+<span class="c"># Delete the file when you are done: rm /tmp/wecom-test.tok</span>
+node scripts/mint-token.js --user <span class="ph">&lt;userId&gt;</span> --region <span class="ph">&lt;region&gt;</span> --out /tmp/wecom-test.tok
+
+<span class="c"># Check whether each stored credential still works</span>
+bash scripts/probe-creds.sh https://<span class="ph">&lt;endpoint&gt;</span> <span class="ph">&lt;region&gt;</span></code></pre></div>
+        <p style="color:var(--muted);font-size:14px" data-lang="en">For an <code>--app &lt;slug&gt;</code> instance, add <code>--prefix wecom-mcp-on-agentcore/&lt;slug&gt;</code> to <code>mint-token.js</code> and <code>rotate-signing-key.js</code>.</p>
+        <p style="color:var(--muted);font-size:14px" data-lang="zh"><code>--app &lt;slug&gt;</code> 实例运行 <code>mint-token.js</code> 和 <code>rotate-signing-key.js</code> 时要加 <code>--prefix wecom-mcp-on-agentcore/&lt;slug&gt;</code>。</p>
+        <details>
+          <summary><span data-lang="en">Why a credential becomes invalid</span><span data-lang="zh">凭证为什么会失效</span></summary>
+          <div>
+            <p data-lang="en">Usually because someone deleted the bot in WeCom. The secret still exists, but calls return <code>errcode 853005 cli token invalid</code>. <code>probe-creds.sh</code> marks each credential as valid or invalid and shows the error code. Users with invalid credentials must re-authorize.</p>
+            <p data-lang="zh">最常见的原因是有人在企业微信里删掉了对应的机器人。密钥还在，但调用会返回 <code>errcode 853005 cli token invalid</code>。<code>probe-creds.sh</code> 会把每条凭证标为有效或失效并给出错误码，失效的用户需要重新授权。</p>
+          </div>
+        </details>
+        <details>
+          <summary><span data-lang="en">Revoke a user's access</span><span data-lang="zh">撤销某个用户的访问</span></summary>
+          <div>
+            <p data-lang="en">Find the user's <code>&lt;userId&gt;</code> in the <code>wecom-mcp-identities</code> table (key <code>wecomUserId</code>) or in the <code>WecomUserId</code> tag of the user's secret. Then delete the secret and the user's item in the <code>wecom-mcp-refresh-tokens</code> table:</p>
+            <p data-lang="zh">先在 <code>wecom-mcp-identities</code> 表（主键 <code>wecomUserId</code>）或该用户 Secret 的 <code>WecomUserId</code> 标签里找到 <code>&lt;userId&gt;</code>，再删除该 Secret 和 <code>wecom-mcp-refresh-tokens</code> 表里该用户的条目：</p>
+            <div class="code"><pre><code>aws secretsmanager delete-secret --secret-id wecom-mcp-on-agentcore/users/<span class="ph">&lt;userId&gt;</span> \
+  --recovery-window-in-days 7 --region <span class="ph">&lt;region&gt;</span>
+aws dynamodb delete-item --table-name wecom-mcp-refresh-tokens \
+  --key '{"userId":{"S":"<span class="ph">&lt;userId&gt;</span>"}}' --region <span class="ph">&lt;region&gt;</span></code></pre></div>
+            <p data-lang="en">Without <code>--recovery-window-in-days</code>, the recovery window is 30 days. Once the secret is scheduled for deletion, refresh stops and tool calls return <code>-32001 wecom_not_authorized</code>. Access tokens are stateless, so the user's current access token stays valid until it expires (up to 30 days), but it cannot reach WeCom without the credential. To use the service again, the user removes and re-adds the connector, signs in, and should choose <strong>bind existing bot</strong>.</p>
+            <p data-lang="zh">不加 <code>--recovery-window-in-days</code> 时恢复窗口是 30 天。Secret 进入待删除状态后，续期随即停止，工具调用返回 <code>-32001 wecom_not_authorized</code>。访问令牌是无状态的，用户当前的访问令牌在过期前（最长 30 天）仍然有效，但没有凭证就无法访问企业微信。要重新使用，用户需删除并重新添加连接器、重新登录，并应选择「绑定已有机器人」。</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================= Options ================= -->
+      <section class="card" id="options">
+        <h2><span data-lang="en">Deployment options</span><span data-lang="zh">部署参数</span></h2>
+        <p class="lead" data-lang="en">Options for <code>scripts/run-deploy.sh</code>, passed through to <code>scripts/deploy.sh</code>.</p>
+        <p class="lead" data-lang="zh"><code>scripts/run-deploy.sh</code> 的参数，会原样传给 <code>scripts/deploy.sh</code>。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th><span data-lang="en">Option</span><span data-lang="zh">参数</span></th><th><span data-lang="en">Effect</span><span data-lang="zh">作用</span></th></tr></thead>
+            <tbody>
+              <tr><td class="k"><code>--region &lt;region&gt;</code></td><td><span data-lang="en">Target Region. Defaults to <code>$AWS_REGION</code>, then <code>us-east-1</code>. Exported as <code>AWS_REGION</code> so CDK deploys to the same Region.</span><span data-lang="zh">目标区域。默认取 <code>$AWS_REGION</code>，未设置时为 <code>us-east-1</code>。会导出为 <code>AWS_REGION</code>，CDK 自动部署到同一区域。</span></td></tr>
+              <tr><td class="k"><code>--build auto|local|codebuild</code></td><td><span data-lang="en">Image build mode. <code>auto</code> (default) builds locally on ARM64 with a working container runtime, otherwise uses CodeBuild. <code>local</code> requires an ARM64 host. Environment variable: <code>WECOM_BUILD_MODE</code>.</span><span data-lang="zh">镜像构建方式。默认 <code>auto</code>：本机是 ARM64 且容器运行时可用时本机构建，否则用 CodeBuild。<code>local</code> 要求本机是 ARM64。环境变量：<code>WECOM_BUILD_MODE</code>。</span></td></tr>
+              <tr><td class="k"><code>--skip-image</code></td><td><span data-lang="en">Update Lambda and infrastructure only, reuse the last image. Needs the <code>.last-image</code> file from a previous run on the same machine.</span><span data-lang="zh">只更新 Lambda 与基础设施，复用上次的镜像。需要同一台机器上次运行留下的 <code>.last-image</code> 文件。</span></td></tr>
+              <tr><td class="k"><code>--app &lt;slug&gt;</code></td><td><span data-lang="en">Deploy an isolated instance. Resource names, the stack name and SSM paths all get the slug. <code>rotate-signing-key.js</code> and <code>mint-token.js</code> then need <code>--prefix wecom-mcp-on-agentcore/&lt;slug&gt;</code>.</span><span data-lang="zh">部署相互隔离的独立实例，资源名、栈名和 SSM 路径都带上 slug。此时 <code>rotate-signing-key.js</code> 和 <code>mint-token.js</code> 要加 <code>--prefix wecom-mcp-on-agentcore/&lt;slug&gt;</code>。</span></td></tr>
+              <tr><td class="k"><code>--profile &lt;name&gt;</code></td><td><span data-lang="en">AWS CLI profile. Also exported as <code>AWS_PROFILE</code>, so CDK, boto3 and <code>build-remote.sh</code> use the same profile.</span><span data-lang="zh">AWS CLI profile。同时导出为 <code>AWS_PROFILE</code>，CDK、boto3 和 <code>build-remote.sh</code> 使用同一个 profile。</span></td></tr>
+              <tr><td class="k"><code>--redirect-hosts a.com,b.com</code></td><td><span data-lang="en">Allowed OAuth redirect hosts. Defaults to the Quick callback hosts for the Region; loopback is always allowed. Environment variable: <code>WECOM_REDIRECT_HOSTS</code>.</span><span data-lang="zh">允许的 OAuth 回调域名。默认是该区域的 Quick 回调域名，loopback 地址始终允许。环境变量：<code>WECOM_REDIRECT_HOSTS</code>。</span></td></tr>
+              <tr><td class="k"><code>WECOM_ACCESS_TTL_MINUTES</code></td><td><span data-lang="en">Environment variable only. Access token lifetime in minutes. Default <code>43200</code> (30 days).</span><span data-lang="zh">仅支持环境变量。访问令牌有效期（分钟），默认 <code>43200</code>（30 天）。</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p data-lang="en">Override tool detection with environment variables:</p>
+        <p data-lang="zh">可以用环境变量覆盖自动探测：</p>
+        <div class="code"><pre><code>AWS=<span class="ph">/path/to/aws</span> DOCKER=<span class="ph">finch</span> PY_BIN=<span class="ph">.venv/bin/python</span> bash scripts/run-deploy.sh --region <span class="ph">&lt;region&gt;</span></code></pre></div>
+      </section>
+
+      <!-- ================= Troubleshooting ================= -->
+      <section class="card" id="faq">
+        <h2><span data-lang="en">Troubleshooting</span><span data-lang="zh">常见问题</span></h2>
+        <div class="table-wrap">
+          <table data-lang="en">
+            <thead><tr><th>Symptom</th><th>Cause</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td>IAM error after 10+ minutes of deployment</td><td>Deploying identity lacks <code>iam:CreateRole</code> / <code>iam:PassRole</code></td><td>Add the permissions and re-run</td></tr>
+              <tr><td>CDK cannot find bootstrap resources</td><td>The Region in <code>--region</code> was not bootstrapped, or <code>AWS_REGION</code> pointed to another Region during <code>cdk bootstrap</code></td><td>Repeat step 3 with <code>AWS_REGION</code> set to the deploy Region</td></tr>
+              <tr><td>QR scan succeeds but every call is rejected</td><td>Service not on the WeCom approval-exempt list</td><td>Ask the WeCom administrator to add it</td></tr>
+              <tr><td>Quick connector creation fails</td><td>A failed connector cannot be retried in place</td><td>Delete it and create it again</td></tr>
+              <tr><td>Authorization page stays on "waiting for scan"</td><td>The 5-minute scan window expired</td><td>Sign in again from the client; the client opens a new QR page</td></tr>
+              <tr><td><code>--build local</code> reports wrong architecture</td><td>The machine is not ARM64 (macOS arm64 or Linux aarch64)</td><td>Remove the option so the script uses CodeBuild</td></tr>
+              <tr><td>Two clients of the same user both ask to sign in again</td><td>The service keeps one refresh token per user; the second sign-in made the first client's refresh look like token reuse</td><td>Use one client per user, then sign in again</td></tr>
+              <tr><td>Calls return <code>853005 cli token invalid</code></td><td>The user's bot was deleted in WeCom</td><td>Run <code>probe-creds.sh</code>; the user re-authorizes</td></tr>
+            </tbody>
+          </table>
+          <table data-lang="zh">
+            <thead><tr><th>现象</th><th>原因</th><th>处置</th></tr></thead>
+            <tbody>
+              <tr><td>部署十几分钟后报 IAM 错误</td><td>部署身份缺 <code>iam:CreateRole</code> / <code>iam:PassRole</code></td><td>补权限后重跑</td></tr>
+              <tr><td>CDK 找不到 bootstrap 资源</td><td><code>--region</code> 指定的区域没初始化过，或执行 <code>cdk bootstrap</code> 时 <code>AWS_REGION</code> 指向了别的区域</td><td>把 <code>AWS_REGION</code> 设为部署区域后重做第 3 步</td></tr>
+              <tr><td>扫码成功但调用全被拒</td><td>没加企业微信免审名单</td><td>找企业微信管理员添加</td></tr>
+              <tr><td>Quick 里创建连接器失败</td><td>失败的连接器不能原地重试</td><td>删掉后重新创建</td></tr>
+              <tr><td>授权页一直停在「等待扫码」</td><td>5 分钟扫码窗口已过期</td><td>在客户端重新登录，客户端会打开新的扫码页</td></tr>
+              <tr><td><code>--build local</code> 报架构不对</td><td>本机不是 ARM64（macOS arm64 或 Linux aarch64）</td><td>去掉该参数，自动改用 CodeBuild</td></tr>
+              <tr><td>同一用户的两个客户端都要求重新登录</td><td>服务为每位用户只保存一条刷新令牌，第二次登录后第一个客户端的续期被判定为令牌重放</td><td>每位用户只用一个客户端，然后重新登录</td></tr>
+              <tr><td>调用返回 <code>853005 cli token invalid</code></td><td>用户的机器人在企业微信里被删</td><td>运行 <code>probe-creds.sh</code>，让该用户重新授权</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ================= Clean up ================= -->
+      <section class="card" id="cleanup">
+        <h2><span data-lang="en">Clean up</span><span data-lang="zh">清理与卸载</span></h2>
+        <div class="code"><pre><code><span class="c"># Default instance</span>
+cd infra &amp;&amp; AWS_REGION=<span class="ph">&lt;region&gt;</span> npx cdk destroy WecomMcpOnAgentCore
+
+<span class="c"># Instance deployed with --app &lt;slug&gt;</span>
+cd infra &amp;&amp; AWS_REGION=<span class="ph">&lt;region&gt;</span> npx cdk destroy -c slug=<span class="ph">&lt;slug&gt;</span> WecomMcpOnAgentCore-<span class="ph">&lt;slug&gt;</span></code></pre></div>
+        <p data-lang="en">These resources are not removed by <code>cdk destroy</code> and must be deleted manually:</p>
+        <p data-lang="zh">以下资源不会随 <code>cdk destroy</code> 删除，需要手动清理：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th><span data-lang="en">Resource</span><span data-lang="zh">资源</span></th><th><span data-lang="en">Location</span><span data-lang="zh">位置</span></th><th><span data-lang="en">Why retained</span><span data-lang="zh">保留原因</span></th></tr></thead>
+            <tbody>
+              <tr><td class="k"><span data-lang="en">KMS key for user credentials</span><span data-lang="zh">用户凭证的 KMS 密钥</span></td><td>AWS KMS</td><td><span data-lang="en"><code>RETAIN</code>; deleting it makes stored credentials undecryptable</span><span data-lang="zh"><code>RETAIN</code>，删除后已存凭证无法解密</span></td></tr>
+              <tr><td class="k"><span data-lang="en">DynamoDB tables</span><span data-lang="zh">DynamoDB 表</span></td><td><code>wecom-mcp-refresh-tokens</code>, <code>wecom-mcp-identities</code></td><td><code>RETAIN</code></td></tr>
+              <tr><td class="k"><span data-lang="en">Container repository</span><span data-lang="zh">容器镜像仓库</span></td><td>Amazon ECR, <code>wecom-mcp</code></td><td><span data-lang="en">Created by the deploy script</span><span data-lang="zh">由部署脚本创建</span></td></tr>
+              <tr><td class="k"><span data-lang="en">AgentCore Runtime and execution role</span><span data-lang="zh">AgentCore Runtime 及执行角色</span></td><td>Amazon Bedrock AgentCore, IAM</td><td><span data-lang="en">Created by the deploy script with boto3</span><span data-lang="zh">由部署脚本用 boto3 创建</span></td></tr>
+              <tr><td class="k"><span data-lang="en">SSM parameter</span><span data-lang="zh">SSM 参数</span></td><td><code>/wecom-mcp-on-agentcore/state-secret</code></td><td><span data-lang="en">Created by the deploy script</span><span data-lang="zh">由部署脚本创建</span></td></tr>
+              <tr><td class="k"><span data-lang="en">User credentials</span><span data-lang="zh">用户凭证</span></td><td>Secrets Manager, <code>wecom-mcp-on-agentcore/users/*</code></td><td><span data-lang="en">Created at runtime</span><span data-lang="zh">运行时创建</span></td></tr>
+              <tr><td class="k"><span data-lang="en">Runtime log groups</span><span data-lang="zh">Runtime 日志组</span></td><td>CloudWatch Logs, <code>/aws/bedrock-agentcore/runtimes/&lt;runtimeId&gt;-DEFAULT</code>, <code>/aws/bedrock-agentcore/runtimes/&lt;runtimeId&gt;-ep</code></td><td><span data-lang="en">Created by the deploy script</span><span data-lang="zh">由部署脚本创建</span></td></tr>
+              <tr><td class="k"><span data-lang="en">CodeBuild log group</span><span data-lang="zh">CodeBuild 日志组</span></td><td>CloudWatch Logs, <code>/aws/codebuild/WecomMcpOnAgentCore-image-build</code></td><td><span data-lang="en">Created by CodeBuild, outside the stack</span><span data-lang="zh">由 CodeBuild 创建，不在栈内</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="color:var(--muted);font-size:14px" data-lang="en">For an <code>--app</code> instance, table and repository names carry a <code>-&lt;slug&gt;</code> suffix and paths carry a <code>/&lt;slug&gt;</code> segment.</p>
+        <p style="color:var(--muted);font-size:14px" data-lang="zh"><code>--app</code> 实例的表名、仓库名带 <code>-&lt;slug&gt;</code> 后缀，路径带 <code>/&lt;slug&gt;</code> 一级。</p>
+        <div class="note danger">
+          <strong data-lang="en">Never delete or overwrite state-secret by hand</strong><strong data-lang="zh">不要手工删除或覆盖 state-secret</strong>
+          <span data-lang="en"><code>state-secret</code> holds the root signing keys for all tokens. Deleting or overwriting it invalidates every issued token immediately. All users must re-authorize, and each must choose <strong>bind existing bot</strong>. To change the key, rotate it as described below.</span>
+          <span data-lang="zh"><code>state-secret</code> 存放所有令牌的签名根密钥。删除或覆盖它会让已发出的全部令牌立即失效，所有用户都要重新授权，且每人都必须选「绑定已有机器人」。要换密钥，请按下面的步骤轮换。</span>
+        </div>
+        <h3><span data-lang="en">Rotate the signing key</span><span data-lang="zh">轮换签名密钥</span></h3>
+        <p data-lang="en"><code>state-secret</code> is a keyring: one key signs new tokens and every key in the ring can verify. Each token records which key signed it. Lambda caches the keyring for 5 minutes, so the script refuses to run the next step until 5.5 minutes (the cache time plus 30 seconds of margin) have passed since the last change, unless you add <code>--force</code>.</p>
+        <p data-lang="zh"><code>state-secret</code> 是一个密钥环：一把密钥用来签发，环里每一把都能校验，令牌上记录了签发它的密钥版本。Lambda 会缓存密钥环 5 分钟，所以脚本要求距上次修改满 5.5 分钟（缓存时间加 30 秒余量）才执行下一步，除非加 <code>--force</code>。</p>
+        <div class="code"><div class="code-label"><span data-lang="en">Run from the repository root (needs ssm:GetParameter and ssm:PutParameter)</span><span data-lang="zh">在仓库根目录执行（需要 ssm:GetParameter 和 ssm:PutParameter 权限）</span></div><pre><code>node scripts/rotate-signing-key.js --status --region <span class="ph">&lt;region&gt;</span>
+node scripts/rotate-signing-key.js --add --region <span class="ph">&lt;region&gt;</span>               <span class="c"># 1. add the new key, not yet used for signing</span>
+node scripts/rotate-signing-key.js --activate <span class="ph">&lt;new-kid&gt;</span> --region <span class="ph">&lt;region&gt;</span>  <span class="c"># 2. after 5.5 min: sign with the new key</span>
+node scripts/rotate-signing-key.js --retire <span class="ph">&lt;old-kid&gt;</span> --region <span class="ph">&lt;region&gt;</span>    <span class="c"># 3. later: remove the old key</span></code></pre></div>
+        <p data-lang="en">Retiring a key invalidates the access tokens, refresh tokens and DCR client IDs it signed. When to run step 3: for a routine rotation, wait the refresh token lifetime (90 days by default). Active users receive tokens signed by the new key on their next refresh, so existing users keep working. Every DCR client ID issued by the retired key stops working, so delete and recreate Amazon Quick connectors after retiring, and expect other clients to register again. If the key leaked, run every step right away with <code>--force</code> to skip the 5.5-minute wait. Every user then has to re-authorize.</p>
+        <p data-lang="en">A DCR client ID is also accepted only for 365 days after it was issued, so recreate Amazon Quick connectors at least once a year.</p>
+        <p data-lang="zh">退役一把密钥后，它签发的访问令牌、刷新令牌和 DCR client ID 全部失效。第 3 步什么时候做：例行轮换等满刷新令牌有效期（默认 90 天）。活跃用户下次续期就会拿到新密钥签发的令牌，已有用户可以继续使用。但旧密钥签发的 DCR client ID 都会失效，退役后要删除并重建 Amazon Quick 连接器，其他客户端也会重新注册。如果密钥泄露，每一步都加 <code>--force</code> 立即执行，跳过 5.5 分钟等待，之后所有用户都要重新授权。</p>
+        <p data-lang="zh">DCR client ID 签发后只在 365 天内有效，所以 Amazon Quick 连接器至少每年要重建一次。</p>
+      </section>
+
+      <footer>
+        <span data-lang="en">This page works offline and performs no AWS operations. Language and progress are stored only in this browser.</span>
+        <span data-lang="zh">本页面不联网、不执行任何 AWS 操作；语言选择与勾选进度仅保存在当前浏览器。</span>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var KEY = 'wecom-mcp-deploy-guide-v1';
+      var state = {};
+      try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      state.done = state.done || {};
+      state.checks = state.checks || {};
+      function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+      var T = {
+        en: { done: '✓ Done', mark: 'Mark done', copy: 'Copy', copied: 'Copied' },
+        zh: { done: '✓ 已完成', mark: '标记完成', copy: '复制', copied: '已复制' }
+      };
+      function t(k) { return T[document.body.dataset.lang][k]; }
+
+      // copy buttons
+      var copyBtns = [];
+      document.querySelectorAll('.code pre:not(.output)').forEach(function (pre) {
+        var btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'copy';
+        btn.addEventListener('click', function () {
+          var text = pre.innerText.replace(/\n$/, '');
+          var ok = function () { btn.textContent = t('copied'); setTimeout(function () { btn.textContent = t('copy'); }, 1500); };
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(ok);
+          } else {
+            var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+            ta.select(); document.execCommand('copy'); ta.remove(); ok();
+          }
+        });
+        pre.parentNode.appendChild(btn);
+        copyBtns.push(btn);
+      });
+
+      // step done
+      var steps = Array.prototype.map.call(document.querySelectorAll('[data-done]'), function (b) { return b.dataset.done; });
+      function render() {
+        var n = 0;
+        steps.forEach(function (id) {
+          var d = !!state.done[id];
+          if (d) n++;
+          var btn = document.querySelector('[data-done="' + id + '"]');
+          btn.setAttribute('aria-pressed', String(d));
+          btn.textContent = d ? t('done') : t('mark');
+          var link = document.querySelector('[data-step-link="' + id + '"]');
+          if (link) link.classList.toggle('done', d);
+        });
+        document.getElementById('progressText').textContent = n + ' / ' + steps.length;
+        document.getElementById('progressBar').style.width = (n / steps.length * 100) + '%';
+        copyBtns.forEach(function (b) { b.textContent = t('copy'); });
+      }
+      document.querySelectorAll('[data-done]').forEach(function (b) {
+        b.addEventListener('click', function () { state.done[b.dataset.done] = !state.done[b.dataset.done]; save(); render(); });
+      });
+
+      // language switch
+      function setLang(lang) {
+        document.body.dataset.lang = lang;
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+        document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.dataset.setLang === lang));
+        });
+        state.lang = lang; save(); render();
+      }
+      document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+        b.addEventListener('click', function () { setLang(b.dataset.setLang); });
+      });
+      var fromUrl = /lang=(en|zh)/.exec(location.search + location.hash);
+      setLang(fromUrl ? fromUrl[1] : (state.lang || ((navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en')));
+
+      // checklist
+      document.querySelectorAll('[data-check]').forEach(function (c) {
+        c.checked = !!state.checks[c.dataset.check];
+        c.addEventListener('change', function () { state.checks[c.dataset.check] = c.checked; save(); });
+      });
+
+      // scrollspy
+      var links = {};
+      document.querySelectorAll('.toc a').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting && links[e.target.id]) {
+            Object.keys(links).forEach(function (k) { links[k].classList.remove('active'); });
+            links[e.target.id].classList.add('active');
+          }
+        });
+      }, { rootMargin: '-90px 0px -65% 0px' });
+      Object.keys(links).forEach(function (id) { var el = document.getElementById(id); if (el) io.observe(el); });
+    })();
+  </script>
+</body>
+</html>

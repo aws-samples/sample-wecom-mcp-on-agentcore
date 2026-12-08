@@ -1,0 +1,22 @@
+This project does not include third-party source code. The components below are
+downloaded at build or deploy time and are distributed under their own licenses.
+
+Container image (docker/Dockerfile)
+- node:24-alpine base image (Node.js: MIT; Alpine Linux packages: various open source licenses)
+- @wecom/cli and @wecom/cli-linux-arm64 1.3.4, MIT, https://github.com/WecomTeam/wecom-cli
+  Installed into the image at build time. The tool catalog is generated inside the image
+  from this CLI's --schema output; it is not stored in this repository.
+- python3 (Alpine package, PSF License), used only during the image build
+- @aws-sdk/client-secrets-manager and its dependencies, Apache-2.0
+  (exact versions in docker/package-lock.json)
+
+AWS Lambda functions (lambda/)
+- @aws-crypto/sha256-js, @smithy/protocol-http, @smithy/signature-v4 and their
+  dependencies, Apache-2.0 (exact versions in lambda/package-lock.json)
+
+Infrastructure and deployment tooling (infra/, scripts/)
+- aws-cdk-lib, aws-cdk, constructs, Apache-2.0
+- typescript, Apache-2.0; ts-node, MIT; @types/node, MIT
+- @aws-sdk/client-ssm, @aws-sdk/client-secrets-manager, Apache-2.0
+- boto3, Apache-2.0 (installed by the deployer into a Python virtual environment)
+  Exact npm versions are in infra/package-lock.json and scripts/package-lock.json.

@@ -1,0 +1,10 @@
+{
+  "name": "wecom-mcp-scripts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dependencies for the operations scripts. Deliberately kept separate from lambda/: every code change re-uploads the whole Lambda asset, so it should not carry packages it does not use.",
+  "dependencies": {
+    "@aws-sdk/client-secrets-manager": "3.1119.0",
+    "@aws-sdk/client-ssm": "3.1119.0"
+  }
+}
