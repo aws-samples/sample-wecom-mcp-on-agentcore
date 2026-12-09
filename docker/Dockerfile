@@ -8,6 +8,9 @@
 # but upstream LTS maintenance for Node 20 has also ended, and keeping one version avoids two versions drifting apart.
 FROM --platform=linux/arm64 node:24-alpine
 
+# Apply the latest Alpine security fixes even when the build host has an older cached base image.
+RUN apk upgrade --no-cache
+
 # The wecom-cli linux-arm64 package is a statically linked, stripped ELF aarch64 binary,
 # so the container needs no extra runtime dependencies. Tested: it runs as-is on alpine (musl, no glibc).
 # The platform binary comes from optionalDependencies; if the npm config disables optional deps it is silently missing,
@@ -21,7 +24,12 @@ RUN npm install -g --no-fund --no-audit \
 WORKDIR /app
 
 COPY docker/package.json docker/package-lock.json ./
-RUN npm ci --omit=dev --no-fund --no-audit
+RUN npm ci --omit=dev --no-fund --no-audit \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm
+# npm and corepack are only needed to install packages. They are removed from the runtime image,
+# which starts with `node server.js` and never calls npm; this also removes npm's own bundled
+# dependencies from the image's attack surface.
 
 COPY docker/server.js ./
 COPY docker/lib ./lib
@@ -31,12 +39,15 @@ COPY docker/lib ./lib
 # at different times can get a different set of methods (tested 2026-12: both 1.1.0 and 1.3.4 return 98; the August snapshot had 94).
 # The catalog also has a group of advanced sheet.* methods (63 as tested in 2026-12) whose schema requires an authorized CLI.
 # There is no credential at build time, so they are skipped and do not appear in the tool catalog.
-RUN apk add --no-cache python3
+# Python is only needed for these two build scripts, so it is installed and removed in the same step.
 COPY tools ./tools
 COPY schemas/tier1.txt ./schemas/tier1.txt
-RUN python3 tools/extract-schemas.py /app/schemas \
+RUN apk add --no-cache --virtual .build-python python3 \
+ && python3 tools/extract-schemas.py /app/schemas \
  && python3 tools/to_mcp_schema.py /app/schemas --tier1 /app/schemas/tier1.txt \
- && rm -rf /app/schemas/methods          # raw per-method schemas are an intermediate artifact, not shipped in the image
+ && rm -rf /app/schemas/methods \
+ && apk del .build-python
+# (raw per-method schemas are an intermediate artifact and are not shipped in the image)
 
 # Credentials are materialized to tmpfs (directory 0700 / files 0600). The CLI's cwd must also be writable:
 # --output-qrcode accepts only a path relative to the current directory.

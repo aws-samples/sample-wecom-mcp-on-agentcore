@@ -104,6 +104,10 @@ export class WecomMcpStack extends cdk.Stack {
     // but the refresh token must be stored so it can be rotated and revoked. See the notes in shared/tokens.js.
     const refreshTokens = new ddb.Table(this, 'RefreshTokens', {
       tableName: `wecom-mcp-refresh-tokens${sfx}`,
+      // Point-in-time recovery: losing this table forces users to sign in again, so it is worth
+      // being able to restore. The two short-lived tables (codes, flows) expire within minutes and
+      // do not need it.
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       partitionKey: { name: 'userId', type: ddb.AttributeType.STRING },
       timeToLiveAttribute: 'ttl',
       billingMode: ddb.BillingMode.PAY_PER_REQUEST,
@@ -119,6 +123,10 @@ export class WecomMcpStack extends cdk.Stack {
     // and so **keeps write access to objects created by the old bot**.
     const identities = new ddb.Table(this, 'Identities', {
       tableName: `wecom-mcp-identities${sfx}`,
+      // Point-in-time recovery: losing this table forces users to sign in again, so it is worth
+      // being able to restore. The two short-lived tables (codes, flows) expire within minutes and
+      // do not need it.
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       partitionKey: { name: 'wecomUserId', type: ddb.AttributeType.STRING },
       billingMode: ddb.BillingMode.PAY_PER_REQUEST,
       // No TTL: this is a long-lived roster, not short-lived data.
@@ -304,6 +312,26 @@ export class WecomMcpStack extends cdk.Stack {
 
     // Stage-level throttling. It applies even if WAF is not enabled or is bypassed.
     const stage = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;
+
+    // Access logs: one JSON line per request. Deliberately no query string, headers or bodies:
+    // the OAuth endpoints carry authorization codes, flow IDs and tokens in those places.
+    const accessLogs = new logs.LogGroup(this, 'ApiAccessLogGroup', {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    stage.accessLogSettings = {
+      destinationArn: accessLogs.logGroupArn,
+      format: JSON.stringify({
+        requestId: '$context.requestId',
+        ip: '$context.identity.sourceIp',
+        time: '$context.requestTime',
+        routeKey: '$context.routeKey',
+        status: '$context.status',
+        responseLength: '$context.responseLength',
+        latencyMs: '$context.integrationLatency',
+        integrationError: '$context.integrationErrorMessage',
+      }),
+    };
     stage.defaultRouteSettings = { throttlingRateLimit: 50, throttlingBurstLimit: 100 };
 
     const apiDomain = `${api.apiId}.execute-api.${this.region}.${this.urlSuffix}`;
@@ -326,7 +354,10 @@ export class WecomMcpStack extends cdk.Stack {
     this.endpoint = `https://${dist.distributionDomainName}`;
 
     // ---------- Alarms (minimal set) ----------
-    const topic = new sns.Topic(this, 'AlarmTopic', { displayName: `WeCom MCP alarms${sfx}` });
+    const topic = new sns.Topic(this, 'AlarmTopic', {
+      displayName: `WeCom MCP alarms${sfx}`,
+      enforceSSL: true,   // topic policy denies publish/subscribe requests without TLS
+    });
     const action = new cwActions.SnsAction(topic);
 
     // Credential write-back failure: the container logs CRITICAL credential_writeback_failed / auth_writeback_failed.
