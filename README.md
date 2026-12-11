@@ -8,7 +8,7 @@ English | [中文](README_zh.md)
 
 A hosted remote [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that lets AI agents work with WeCom (企业微信) calendars, meetings, documents, sheets, contacts, to-dos, drive and mail. Every call runs under the WeCom identity of the user who made it.
 
-The server wraps the official [`@wecom/cli`](https://www.npmjs.com/package/@wecom/cli), and exposes 98 of its methods across 13 business domains. It runs on Amazon Bedrock AgentCore Runtime and works with any client that supports remote MCP with OAuth, including [Amazon Quick](https://aws.amazon.com/quick/), [Kiro](https://kiro.dev/), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://openai.com/index/introducing-codex/).
+The server wraps the official [`@wecom/cli`](https://www.npmjs.com/package/@wecom/cli), and exposes about 100 of its methods across 13 business domains (100 when this version was built in December 2026; the method catalog comes from WeCom's server at image build time). It runs on Amazon Bedrock AgentCore Runtime and works with any client that supports remote MCP with OAuth, including [Amazon Quick](https://aws.amazon.com/quick/), [Kiro](https://kiro.dev/), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://openai.com/index/introducing-codex/).
 
 > [!IMPORTANT]
 > This is sample code for demonstration and learning. It is not intended for production use as is. Before you use it with real users or data, review it against your organization's security, compliance and data residency requirements, test it, and harden it. You are responsible for any AWS charges and for the data you process with it.
@@ -34,14 +34,16 @@ Users authorize once by scanning a QR code in the browser. IT deploys once into 
 
 The OAuth Lambda has `secretsmanager:DescribeSecret` but not `GetSecretValue`. It can check whether a credential exists, but it cannot read one.
 
-The AgentCore Runtime trusts the `X-Runtime-User-Id` header that the middleware Lambda injects. Any IAM principal allowed to call `bedrock-agentcore:InvokeAgentRuntime` on this runtime can act as any authorized user. Both Lambda functions have that permission, scoped to `runtime/*` in the account.
+The AgentCore Runtime trusts the `X-Runtime-User-Id` header that the middleware Lambda injects. Any IAM principal allowed to call `bedrock-agentcore:InvokeAgentRuntime` on this runtime can act as any authorized user. Both Lambda functions have that permission, limited to this service's runtime (ARN name prefix `runtime/wecom_mcp_on_agentcore-*`, or `runtime/wecom_mcp_on_agentcore_<slug>-*` for an `--app` instance). The runtime's own execution role can pull images only from this project's ECR repository and write logs only to this runtime's log groups.
 
 ## Tools
 
 The tool catalog is generated at build time from `wecom-cli --schema`. The CLI fetches the method catalog from WeCom, so a rebuild picks up methods WeCom has added since the last build, except methods whose schema is only returned to a signed-in CLI (see [Limitations](#limitations)).
 
 - **35 Tier 1 tools** are registered directly: common calendar, meeting, to-do, message, document, smart sheet, smart page, sheet, drive, mail, chat, contact and media actions. The list is in [`schemas/tier1.txt`](schemas/tier1.txt).
-- **2 meta tools** reach the other 63 methods on demand: `wecom_discover` searches methods and returns their schemas, and `wecom_invoke` runs them.
+- **2 meta tools** reach the remaining methods (65 at the last build) on demand: `wecom_discover` searches methods and returns their schemas, and `wecom_invoke` runs them.
+
+To expose only read methods, deploy with `--read-only` (or set `WECOM_READ_ONLY=1`), for example `bash scripts/run-deploy.sh --region <region> --read-only`. In read-only mode the server keeps only methods whose last name segment is `get`, `list`, `search`, `query` or `download`. Every method that sends, creates, changes or deletes (for example `message.send`, `mail.send`, and create, update, delete, append and upload methods) is removed from `tools/list`, `wecom_discover` and `wecom_invoke`. Methods that WeCom adds later and that do not match these names are hidden too. Read-only mode is off by default. To switch it on or off, run the deploy again. MCP clients may then need to refresh their tool list. Amazon Quick connectors keep a static tool list, so recreate the connector to pick up the change.
 
 ## Prerequisites
 
@@ -58,7 +60,7 @@ No local container runtime is required. If the deploying machine is not ARM64 (m
 cd infra   && npm install            && cd ..
 cd lambda  && npm install --omit=dev && cd ..
 cd scripts && npm install            && cd ..
-python3 -m venv .venv && .venv/bin/pip install boto3
+python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
 
 export AWS_REGION=<region>
 cd infra && npx cdk bootstrap && cd ..
@@ -94,7 +96,7 @@ Amazon Quick also registers itself through dynamic client registration. An admin
 
 - **WeCom bot ownership.** Each authorization binds a WeCom bot, and edits to existing documents, sheets and events are allowed only for objects created by the same bot. When re-authorizing, users must choose **bind existing bot**. If a user chooses a new bot and the old credential still works, the service keeps using the old credential and stores the new one unused as a separate secret, which is not deleted automatically (about USD 0.40 per month). If the old credential no longer works, the service uses the new bot, and the user permanently loses edit access to objects created by the old one. The service refreshes tokens automatically, so re-authorization is rarely needed.
 - **One client per user.** The service keeps one refresh token record per user. If the same person signs in from a second client (for example Amazon Quick and Kiro), the first client's next refresh is detected as token reuse, the user's refresh token is revoked, and both clients must sign in again.
-- **Advanced sheet methods are not available.** WeCom's catalog lists 161 methods, and this service exposes 98. The other 63 are advanced `sheet.*` methods (cell read and write, find and replace, styles, filters, merged cells, versions). WeCom returns their schema only to a signed-in CLI, so the unauthenticated image build skips them and `wecom_invoke` rejects them.
+- **Advanced sheet methods are not available.** WeCom's catalog listed 163 methods at the last build, and this service exposes 100. The other 63 are advanced `sheet.*` methods (cell read and write, find and replace, styles, filters, merged cells, versions). WeCom returns their schema only to a signed-in CLI, so the unauthenticated image build skips them and `wecom_invoke` rejects them.
 - **Smart sheet writes fail when the sheet is visible to more than 10 people** (WeCom error `851003`).
 - **Messages.** `message.send` sends text to any user or group chat as the authorizing user. `message.aibot.send` sends as the bot and only reaches conversations the bot has recently interacted with. Only text messages are supported.
 - **Methods that take a local file path** (`media.upload`, `disk.files.upload`, smart page import, mail attachments) do not work over remote MCP. Tool descriptions mark them and point to alternatives.
@@ -111,7 +113,10 @@ Cost is driven by the number of users, not by call volume. At list prices, about
 - Each user credential is stored as its own secret and encrypted with a dedicated customer managed KMS key.
 - Each QR sign-in flow is identified by a random flow ID. The OAuth Lambda enforces a 300-second lifetime and claims each flow atomically, so a flow yields at most one authorization code. The flow is not bound to the browser that started it, and it cannot stop an attacker who starts a flow and forwards the QR image to a victim. **Put the authorization endpoints behind your corporate SSO before exposing the service outside your network.**
 - No alarm subscribers are configured by default. Subscribe to the SNS topic after deployment.
-- Tool results can contain natural-language instructions returned by WeCom, which is a prompt-injection surface. Pilot with a limited group first.
+- The sign-in page sends a strict Content-Security-Policy. Redirect URIs are validated by scheme: `http` is accepted only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`), and `https` only for allowlisted hosts (`--redirect-hosts`).
+- Tool results can contain natural-language instructions returned by WeCom, which is a prompt-injection surface. In the default mode the same agent can read content written by other people (mail, chat messages, documents) and can also send messages and mail and change objects. Instructions hidden in that content could make the agent send or change something on the user's behalf. Read-only mode (`--read-only`, see [Tools](#tools)) removes this path. Pilot with a limited group first, and either deploy in read-only mode or require human confirmation in the client for send and write tools.
+
+You are responsible for securing your deployment under the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/), for example IAM access to the account, Secrets Manager and KMS permissions, alarm subscriptions, SSO in front of the endpoints, and the choice of read-only mode.
 
 See [CONTRIBUTING](CONTRIBUTING.md#security-issue-notifications) for more information.
 

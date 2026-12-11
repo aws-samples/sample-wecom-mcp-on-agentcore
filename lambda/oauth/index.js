@@ -82,9 +82,30 @@ const J = (code, obj, headers = {}) => ({
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
   body: JSON.stringify(obj),
 });
-const HTML = (code, html) => ({
+/**
+ * HTML responses carry a strict Content-Security-Policy. The sign-in page has one inline <style>
+ * and one inline <script>; both are allowed only through a per-response nonce, so injected markup
+ * cannot run scripts. The page only needs to call /authorize/status on its own origin and show a
+ * data: PNG, and it must never be framed.
+ */
+const HTML = (code, html, nonce) => ({
   statusCode: code,
-  headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  headers: {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': [
+      "default-src 'none'",
+      `script-src 'nonce-${nonce}'`,
+      `style-src 'nonce-${nonce}'`,
+      "img-src data:",
+      "connect-src 'self'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  },
   body: html,
 });
 
@@ -95,9 +116,14 @@ const HTML = (code, html) => ({
 function redirectAllowed(uri) {
   let u;
   try { u = new URL(uri); } catch { return false; }
-  const loopback = ['localhost', '127.0.0.1', '::1'].includes(u.hostname);
-  if (u.protocol !== 'https:' && !loopback) return false;
-  return loopback || ALLOWED_HOSTS.includes(u.hostname);
+  // Node reports an IPv6 host with brackets ("[::1]").
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  // The scheme is checked for every host, loopback included. Native clients receive the code on
+  // http://localhost:<port> (RFC 8252 §7.3); any other scheme on a loopback host, such as
+  // javascript://localhost/ or data://localhost/, would turn the sign-in page's redirect into
+  // script execution on this origin with the authorization code in the URL.
+  if (loopback) return u.protocol === 'http:';
+  return u.protocol === 'https:' && ALLOWED_HOSTS.includes(u.hostname);
 }
 
 /** Call the container's JSON-RPC through AgentCore (the container's /auth/* HTTP paths are not reachable this way, see the comment in server.js) */
@@ -133,6 +159,8 @@ async function callRuntime(method, params, userId) {
 }
 
 // ---------- Routes ----------
+
+exports._test = { redirectAllowed, scanPage };
 
 exports.handler = async (event) => {
   const path = event.rawPath || event.path || '';
@@ -250,7 +278,8 @@ async function authorize(q) {
     },
   }));
 
-  return HTML(200, scanPage(flowId, started.authorizeUrl, started.qrPngBase64));
+  const nonce = crypto.randomBytes(16).toString('base64');
+  return HTML(200, scanPage(flowId, started.authorizeUrl, started.qrPngBase64, nonce), nonce);
 }
 
 /**
@@ -264,10 +293,12 @@ async function authorize(q) {
  *
  * The visible text is Chinese because the end users are Chinese-speaking WeCom users.
  */
-function scanPage(flowId, wecomUrl, qrBase64) {
+function scanPage(flowId, wecomUrl, qrBase64, nonce) {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // The fallback link points at WeCom's authorization page; refuse anything that is not https.
+  if (!qrBase64 && !/^https:\/\//i.test(String(wecomUrl))) wecomUrl = '#';
   const qrBlock = qrBase64
     ? `<img id="qr" alt="企业微信授权二维码" width="240" height="240"
          src="data:image/png;base64,${qrBase64}">`
@@ -277,7 +308,7 @@ function scanPage(flowId, wecomUrl, qrBase64) {
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>企业微信授权</title>
-<style>
+<style nonce="${nonce}">
 body{font:16px/1.7 system-ui,-apple-system,sans-serif;max-width:36rem;margin:5vh auto;padding:0 1.5rem;color:#1a1a1a}
 h2{margin-bottom:.3rem}
 #qr{border:1px solid #e8e8e8;border-radius:8px;padding:10px;background:#fff;display:block}
@@ -299,7 +330,7 @@ ${qrBlock}
 <p class="hint">扫码后企业微信会问你：<strong>新建一个「机器人」</strong>，还是<strong>绑定已有的</strong>。
 第一次授权只能新建。<strong>如果你以前授权过，请选「绑定已有机器人」并选中原来那个</strong> ——
 选新建会让你失去对旧机器人所建文档、表格、日程的编辑权限，且无法恢复。</p>
-<script>
+<script nonce="${nonce}">
 const f=${JSON.stringify(flowId)};
 let n=0;
 async function tick(){
@@ -307,7 +338,8 @@ async function tick(){
   try{
     const r=await fetch('authorize/status?flow='+encodeURIComponent(f),{cache:'no-store'});
     const d=await r.json();
-    if(d.redirect){location.href=d.redirect;return}
+    // Defense in depth: the server already restricts redirect_uri schemes; navigate only to http(s).
+    if(d.redirect){if(/^https?:[/][/]/i.test(d.redirect))location.href=d.redirect;return}
     if(d.status==='expired'||d.status==='failed'){
       document.getElementById('s').textContent='授权未完成：'+(d.reason||d.status)+'，请重新发起。';return}
   }catch(e){}

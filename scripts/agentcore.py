@@ -63,6 +63,8 @@ def build_config(a):
             'WECOM_SECRETS_PROVIDER': 'aws',
             'WECOM_TMP_ROOT': '/tmp/wc',
             'WECOM_SCHEMA_DIR': '/app/schemas',
+            # 'true' hides every send / create / change / delete method (docker/lib/read-only.js)
+            'WECOM_READ_ONLY': 'true' if a.read_only else 'false',
         },
     }
 
@@ -111,6 +113,8 @@ def main():
     p.add_argument('--idle-timeout', type=int, default=1800,
                    help='Idle session timeout in seconds. QR code polling lasts up to 300s, so leave ample margin')
     p.add_argument('--app-tag', default='default')
+    p.add_argument('--read-only', action='store_true',
+                   help='expose only read methods (no sending, creating, changing or deleting)')
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
 

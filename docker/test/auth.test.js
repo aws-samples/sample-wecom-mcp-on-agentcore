@@ -40,6 +40,10 @@ echo "${LINK}"
 echo "2026-08-27T00:00:00Z DEBUG proc:cli.run: qr session created"
 # The real CLI writes a PNG to cwd per --output-qrcode; the stub writes one too, otherwise readQrPng waits 2.4s for nothing.
 # It must be >100 bytes: readQrPng has a length>100 threshold to avoid reading a half-written file.
+# The real CLI refuses to write anywhere under its own config directory (PermissionError 893006).
+case "$PWD/" in "$WECOM_CLI_CONFIG_DIR"/*)
+  echo '{"error":{"type":"PermissionError","code":893006,"message":"path deny list"}}'; exit 1 ;;
+esac
 printf 'PNGFAKE0' > qr.png
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf '0123456789' >> qr.png; done
 sleep 1
@@ -188,3 +192,14 @@ test('shutdown clears all sessions', async () => {
 });
 
 test.after(() => fs.rmSync(STUB_DIR, { recursive: true, force: true }));
+
+test('QR PNG is written outside the CLI config directory (real CLI rejects it there, 893006)', async () => {
+  writeStub('ok');
+  auth.configure({ onAuthorized: async () => {} });
+  const r = await auth.startAuth('u-qr-dir');
+  const sess = auth.sessions.get(r.sessionId);
+  assert.ok(r.qrPngBase64, 'QR PNG should be available');
+  assert.notStrictEqual(sess.workDir, sess.configDir);
+  assert.ok(!sess.workDir.startsWith(sess.configDir + '/'));
+  await sess.settled;
+});

@@ -63,7 +63,7 @@ if [ -z "${PY_BIN:-}" ]; then
 fi
 if [ -z "${PY_BIN:-}" ]; then
   echo "✗ No python with boto3 found. Create one:"
-  echo "    python3 -m venv .venv && .venv/bin/pip install boto3"
+  echo "    python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt"
   echo "  Then rerun this script (it picks up .venv/bin/python automatically)."
   exit 1
 fi

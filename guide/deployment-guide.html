@@ -253,6 +253,11 @@
           <div class="stat"><strong data-lang="en">Per-user identity</strong><strong data-lang="zh">按人身份</strong><span data-lang="en">One credential per user, KMS-encrypted</span><span data-lang="zh">每人一份凭证，KMS 加密</span></div>
         </div>
       </section>
+      <div class="note danger">
+        <strong data-lang="en">Sample code, not for production use as is</strong><strong data-lang="zh">示例代码，不能直接用于生产环境</strong>
+        <span data-lang="en">This is sample code for demonstration and learning. It is not intended for production use as is. Before you use it with real users or data, review it against your organization's security, compliance and data residency requirements, test it, and harden it. You are responsible for any AWS charges and for the data you process with it.</span>
+        <span data-lang="zh">本项目是用于演示和学习的示例代码，不能直接用于生产环境。用于真实用户或数据之前，请按贵司的安全、合规和数据驻留要求评审、测试并加固。由此产生的 AWS 费用和所处理的数据由使用者自行负责。</span>
+      </div>
 
       <div class="flow" aria-label="Request flow">
         <div class="flow-node"><strong data-lang="en">MCP client</strong><strong data-lang="zh">MCP 客户端</strong>Quick / Kiro / Claude Code / Codex</div>
@@ -342,7 +347,7 @@ python3 -V</code></pre></div>
         <div class="code"><pre><code>cd infra   &amp;&amp; npm install            &amp;&amp; cd ..
 cd lambda  &amp;&amp; npm install --omit=dev &amp;&amp; cd ..
 cd scripts &amp;&amp; npm install            &amp;&amp; cd ..   <span class="c"># operations scripts</span>
-python3 -m venv .venv &amp;&amp; .venv/bin/pip install boto3</code></pre></div>
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install -r scripts/requirements.txt</code></pre></div>
         <div class="note ok"><span data-lang="en"><strong>Expected:</strong> no <code>ERR!</code> or <code>error</code> in the output.</span><span data-lang="zh"><strong>预期结果：</strong>输出中没有 <code>ERR!</code> 或 <code>error</code>。</span></div>
       </section>
 
@@ -521,6 +526,17 @@ url = "https://<span class="ph">&lt;endpoint&gt;</span>/mcp"</code></pre></div>
         <h4><span data-lang="en">⑥ Review permissions and share</span><span data-lang="zh">⑥ 确认权限并共享</span></h4>
         <p data-lang="en">After the scan, Quick returns to the wizard. Review the tools on the <strong>Permissions</strong> step, then use <strong>Share (optional)</strong> to share the connector with users.</p>
         <p data-lang="zh">扫码完成后回到 Quick 向导。在 <strong>权限</strong> 步骤确认工具，再在 <strong>共享（可选）</strong> 步骤把连接器共享给使用者。</p>
+        <div class="note danger">
+          <strong data-lang="en">Before you share the connector with users</strong><strong data-lang="zh">把连接器共享给使用者之前</strong>
+          <ol data-lang="en">
+            <li>Put the authorization endpoints behind your corporate SSO before you expose the service outside your corporate network. The QR sign-in flow is not bound to the browser that started it, so an attacker who forwards a QR code to a victim can get the victim's access.</li>
+            <li>Tool results can carry prompt-injection instructions, for example in mail, chat messages or documents written by other people, and the same agent can send messages and mail and change objects. Pilot with a limited group first, and consider deploying with <code>--read-only</code> (see <a href="#options">Deployment options</a>).</li>
+          </ol>
+          <ol data-lang="zh">
+            <li>对公司网络以外开放前，必须在授权端点前加企业 SSO。扫码授权流程不与发起它的浏览器绑定，攻击者把二维码转发给受害者，就可能拿到受害者的访问权限。</li>
+            <li>工具返回值可能带有提示注入指令，例如他人写的邮件、聊天消息或文档里的内容，而同一个 Agent 还能发消息、发邮件和修改对象。建议先在小范围试点，并考虑用 <code>--read-only</code> 部署（见<a href="#options">部署参数</a>）。</li>
+          </ol>
+        </div>
         <div class="note ok"><span data-lang="en"><strong>Expected:</strong> each user who uses the connector for the first time is sent to the same QR page and authorizes under their own WeCom identity. Tokens refresh automatically.</span><span data-lang="zh"><strong>预期结果：</strong>每位使用者首次使用该连接器时都会被引导到同样的扫码页，以自己的企业微信身份授权，之后令牌自动续期。</span></div>
       </section>
 
@@ -608,6 +624,7 @@ aws dynamodb delete-item --table-name wecom-mcp-refresh-tokens \
               <tr><td class="k"><code>--app &lt;slug&gt;</code></td><td><span data-lang="en">Deploy an isolated instance. Resource names, the stack name and SSM paths all get the slug. <code>rotate-signing-key.js</code> and <code>mint-token.js</code> then need <code>--prefix wecom-mcp-on-agentcore/&lt;slug&gt;</code>.</span><span data-lang="zh">部署相互隔离的独立实例，资源名、栈名和 SSM 路径都带上 slug。此时 <code>rotate-signing-key.js</code> 和 <code>mint-token.js</code> 要加 <code>--prefix wecom-mcp-on-agentcore/&lt;slug&gt;</code>。</span></td></tr>
               <tr><td class="k"><code>--profile &lt;name&gt;</code></td><td><span data-lang="en">AWS CLI profile. Also exported as <code>AWS_PROFILE</code>, so CDK, boto3 and <code>build-remote.sh</code> use the same profile.</span><span data-lang="zh">AWS CLI profile。同时导出为 <code>AWS_PROFILE</code>，CDK、boto3 和 <code>build-remote.sh</code> 使用同一个 profile。</span></td></tr>
               <tr><td class="k"><code>--redirect-hosts a.com,b.com</code></td><td><span data-lang="en">Allowed OAuth redirect hosts. Defaults to the Quick callback hosts for the Region; loopback is always allowed. Environment variable: <code>WECOM_REDIRECT_HOSTS</code>.</span><span data-lang="zh">允许的 OAuth 回调域名。默认是该区域的 Quick 回调域名，loopback 地址始终允许。环境变量：<code>WECOM_REDIRECT_HOSTS</code>。</span></td></tr>
+              <tr><td class="k"><code>--read-only</code></td><td><span data-lang="en">Expose only read methods: methods whose last name segment is <code>get</code>, <code>list</code>, <code>search</code>, <code>query</code> or <code>download</code>. Every method that sends, creates, changes or deletes (for example <code>message.send</code> and <code>mail.send</code>) is removed from <code>tools/list</code>, <code>wecom_discover</code> and <code>wecom_invoke</code>, and unknown methods are hidden too. Off by default. Run the deploy again to switch it on or off; MCP clients may need to refresh their tool list, and Amazon Quick connectors must be recreated. Environment variable: <code>WECOM_READ_ONLY=1</code>.</span><span data-lang="zh">只开放读取类方法，即方法名最后一段为 <code>get</code>、<code>list</code>、<code>search</code>、<code>query</code> 或 <code>download</code> 的方法。所有发送、创建、修改或删除类方法（例如 <code>message.send</code>、<code>mail.send</code>）都会从 <code>tools/list</code>、<code>wecom_discover</code> 和 <code>wecom_invoke</code> 中移除，未知方法同样隐藏。默认关闭。开启或关闭都要重新执行部署；MCP 客户端可能需要刷新工具列表，Amazon Quick 连接器需要删除后重建。环境变量：<code>WECOM_READ_ONLY=1</code>。</span></td></tr>
               <tr><td class="k"><code>WECOM_ACCESS_TTL_MINUTES</code></td><td><span data-lang="en">Environment variable only. Access token lifetime in minutes. Default <code>43200</code> (30 days).</span><span data-lang="zh">仅支持环境变量。访问令牌有效期（分钟），默认 <code>43200</code>（30 天）。</span></td></tr>
             </tbody>
           </table>

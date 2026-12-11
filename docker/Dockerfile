@@ -36,8 +36,8 @@ COPY docker/lib ./lib
 
 # Generate the tool catalog at build time: 13 service --schema calls plus one method --schema call per method.
 # ⚠ The CLI fetches the method catalog from the WeCom server, so it is not pinned by CLI version: the same CLI version built
-# at different times can get a different set of methods (tested 2026-12: both 1.1.0 and 1.3.4 return 98; the August snapshot had 94).
-# The catalog also has a group of advanced sheet.* methods (63 as tested in 2026-12) whose schema requires an authorized CLI.
+# at different times can get a different set of methods (tested: 94 in 2026-08, 98 in early 2026-12, 100 on 2026-12-11).
+# The catalog also has a group of advanced sheet.* methods (63 as tested on 2026-12-11, out of 163 in the catalog) whose schema requires an authorized CLI.
 # There is no credential at build time, so they are skipped and do not appear in the tool catalog.
 # Python is only needed for these two build scripts, so it is installed and removed in the same step.
 COPY tools ./tools

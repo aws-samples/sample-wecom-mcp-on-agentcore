@@ -13,7 +13,7 @@
 #
 # Usage:
 #   ./scripts/deploy.sh [--app <slug>] [--region <region>] [--profile <p>] \
-#                       [--skip-image] [--redirect-hosts a.com,b.com]
+#                       [--skip-image] [--redirect-hosts a.com,b.com] [--read-only]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -27,6 +27,9 @@ BUILD_MODE="${WECOM_BUILD_MODE:-auto}"
 # Left empty here. The default is computed **after** argument parsing because it depends on
 # REGION, and REGION may be overridden by --region.
 REDIRECT_HOSTS="${WECOM_REDIRECT_HOSTS:-}"
+# --read-only (or WECOM_READ_ONLY=1): the runtime exposes only read methods, so an agent cannot be
+# talked into sending messages or mail, or changing documents, by text it has read.
+READ_ONLY="${WECOM_READ_ONLY:-0}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --app) SLUG="$2"; shift 2 ;;
@@ -35,6 +38,7 @@ while [ $# -gt 0 ]; do
     --skip-image) SKIP_IMAGE=1; shift ;;
     --build) BUILD_MODE="$2"; shift 2 ;;
     --redirect-hosts) REDIRECT_HOSTS="$2"; shift 2 ;;
+    --read-only) READ_ONLY=1; shift ;;
     *) echo "Unknown argument $1"; exit 1 ;;
   esac
 done
@@ -77,7 +81,7 @@ fi
 AWS="${AWS:-aws}"          # shells spawned by launchd often lack /usr/local/bin
 DOCKER="${DOCKER:-docker}" # finch / podman / nerdctl can be substituted
 PY_BIN="${PY_BIN:-python3}" # needs boto3; the system python is often blocked as externally-managed,
-                           # so use python3 -m venv .venv && .venv/bin/pip install boto3
+                           # so use python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
 aws_() { "$AWS" "$@" --region "$REGION" "${PROFILE_ARG[@]+"${PROFILE_ARG[@]}"}"; }
 say() { printf '\n\033[1;36m▸ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m  ! %s\033[0m\n' "$*"; }
@@ -94,7 +98,7 @@ for c in "$AWS" "$PY_BIN" node npm; do
   command -v "$c" >/dev/null || { echo "  ✗ Missing $c"; exit 1; }
 done
 "$PY_BIN" -c 'import boto3' 2>/dev/null \
-  || { echo "  ✗ $PY_BIN is missing boto3. Suggested fix: python3 -m venv .venv && .venv/bin/pip install boto3, then PY_BIN=.venv/bin/python"; exit 1; }
+  || { echo "  ✗ $PY_BIN is missing boto3. Suggested fix: python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt, then PY_BIN=.venv/bin/python"; exit 1; }
 
 # Choose the build mode. **A container runtime is no longer a hard dependency**: without one the
 # build goes to CodeBuild (ARM), so machines running Windows, Intel Macs, or machines without
@@ -121,6 +125,7 @@ fi
 ACCOUNT_ID=$(aws_ sts get-caller-identity --query Account --output text)
 echo "  Account $ACCOUNT_ID / Region $REGION / Arch $ARCH"
 echo "  Image tag $IMAGE_TAG / Build mode $BUILD_MODE"
+[ "$READ_ONLY" = 1 ] && echo "  Read-only mode: only read methods are exposed"
 
 # ---------- ② SSM signing root key ----------
 say "② Signing root key"
@@ -241,16 +246,16 @@ cat > "$POLDIR/perm.json" <<EOF
 {"Version":"2012-10-17","Statement":[
  {"Sid":"ECRImageAccess","Effect":"Allow",
   "Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],
-  "Resource":["arn:aws:ecr:${REGION}:${ACCOUNT_ID}:repository/*"]},
+  "Resource":["arn:aws:ecr:${REGION}:${ACCOUNT_ID}:repository/${ECR_REPO}"]},
  {"Sid":"ECRTokenAccess","Effect":"Allow","Action":["ecr:GetAuthorizationToken"],"Resource":"*"},
  {"Effect":"Allow","Action":["logs:DescribeLogStreams","logs:CreateLogGroup"],
-  "Resource":["arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/bedrock-agentcore/runtimes/*"]},
+  "Resource":["arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/bedrock-agentcore/runtimes/${RUNTIME_NAME}-*"]},
  {"Effect":"Allow","Action":["logs:PutResourcePolicy"],
   "Resource":["arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/bedrock-agentcore/runtimes/${RUNTIME_NAME}-*"]},
  {"Effect":"Allow","Action":["logs:DescribeLogGroups"],
   "Resource":["arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:*"]},
  {"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],
-  "Resource":["arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*"]},
+  "Resource":["arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/bedrock-agentcore/runtimes/${RUNTIME_NAME}-*:log-stream:*"]},
  {"Effect":"Allow","Action":["xray:PutTraceSegments","xray:PutTelemetryRecords",
    "xray:GetSamplingRules","xray:GetSamplingTargets"],"Resource":["*"]},
  {"Effect":"Allow","Action":"cloudwatch:PutMetricData","Resource":"*",
@@ -294,7 +299,8 @@ RESULT=$("$PY_BIN" scripts/agentcore.py \
   --name "$RUNTIME_NAME" --role-arn "$ROLE_ARN" --image-uri "$IMAGE_URI" \
   --region "$REGION" --authorize-base "$ENDPOINT" \
   --secret-prefix "$SECRET_PREFIX" --kms-key-arn "$KMS_ARN" \
-  --app-tag "${SLUG:-default}")
+  --app-tag "${SLUG:-default}" \
+  $([ "$READ_ONLY" = 1 ] && echo --read-only))
 RUNTIME_ARN=$(echo "$RESULT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["runtimeArn"])')
 RUNTIME_ID=$(echo "$RESULT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["runtimeId"])')
 echo "  $RUNTIME_ARN"

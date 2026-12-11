@@ -20,6 +20,7 @@ const path = require('path');
 
 const { withCredentials } = require('./lib/credentials');
 const { invokeMethod } = require('./lib/cli');
+const { filterCatalog, readOnlyFromEnv } = require('./lib/read-only');
 const authFlow = require('./lib/auth');
 const secrets = require('./lib/secrets');          // { loadBlob, saveBlob }
 
@@ -53,7 +54,14 @@ const SCHEMA_DIR = process.env.WECOM_SCHEMA_DIR || '/app/schemas';
 
 // ---------- Tool catalog (generated at build time by tools/extract-schemas.py + tools/to_mcp_schema.py) ----------
 
-const allTools = JSON.parse(fs.readFileSync(path.join(SCHEMA_DIR, 'mcp-tools.json'), 'utf8'));
+// Read-only mode (WECOM_READ_ONLY=true, set by `deploy.sh --read-only`) removes every method that
+// sends, creates, changes or deletes, from tools/list, wecom_discover and wecom_invoke alike.
+// See lib/read-only.js for why and how methods are classified.
+const READ_ONLY = readOnlyFromEnv();
+const allTools = filterCatalog(
+  JSON.parse(fs.readFileSync(path.join(SCHEMA_DIR, 'mcp-tools.json'), 'utf8')),
+  READ_ONLY,
+);
 const tier1Names = fs.readFileSync(path.join(SCHEMA_DIR, 'tier1.txt'), 'utf8')
   .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
@@ -153,7 +161,10 @@ async function handleToolCall(name, args, userId, signal) {
   if (name === 'wecom_invoke') {
     method = String(args?.method || '');
     callArgs = args?.args ?? {};
-    if (!allTools[method]) throw Object.assign(new Error(`Unknown method ${method}`), { code: 'unknown_method' });
+    if (!allTools[method]) {
+      const why = READ_ONLY ? ' (this deployment is read-only; write methods are not available)' : '';
+      throw Object.assign(new Error(`Unknown method ${method}${why}`), { code: 'unknown_method' });
+    }
   } else {
     const entry = toolByName.get(name);
     if (!entry) throw Object.assign(new Error(`Unknown tool ${name}`), { code: 'unknown_tool' });
@@ -339,6 +350,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(JSON.stringify({
     level: 'INFO', event: 'listening', port: PORT,
     tier1: tier1Defs.length, total: Object.keys(allTools).length, meta: META_TOOLS.length,
+    readOnly: READ_ONLY,
   }));
 });
 

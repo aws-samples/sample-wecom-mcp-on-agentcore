@@ -1,0 +1,4 @@
+# Python dependency of scripts/agentcore.py (creates the AgentCore Runtime).
+# Install: python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
+boto3==1.44.19
+botocore==1.44.19

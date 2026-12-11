@@ -156,15 +156,20 @@ async function startAuth(userId) {
     return { ...publicView(existing, existingId), reused: true };
   }
 
+  // Session root with three subdirectories. The CLI refuses to write anywhere under its own
+  // config directory (PermissionError 893006, "path deny list"), so the QR PNG must be written to a
+  // separate working directory; logs get their own directory too.
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wcauth-'));
   await fs.chmod(dir, 0o700);
+  const configDir = path.join(dir, 'config');
+  const workDir = path.join(dir, 'work');
   const logDir = path.join(dir, 'logs');
-  await fs.mkdir(logDir, { recursive: true, mode: 0o700 });
+  for (const d of [configDir, workDir, logDir]) await fs.mkdir(d, { recursive: true, mode: 0o700 });
 
   const child = spawn(CLI, [
     'auth', 'init', '--noninteractive', '--no-browser',
     // Export a PNG so the page can embed it. **This flag only accepts a path relative to the current
-    // directory**, so cwd must be dir.
+    // directory**, so cwd is the session's work directory (not the config directory).
     // Why embed it: an early version only provided a link (target="_blank"). After clicking through to
     // the WeCom authorization page, users kept watching **that new tab**, while the page that changes
     // is the original tab. The result was that the scan succeeded but users thought it failed, and
@@ -172,13 +177,13 @@ async function startAuth(userId) {
     // design error, not a user error.
     '--output-qrcode', QR_FILE,
   ], {
-    cwd: dir,
+    cwd: workDir,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       LANG: process.env.LANG || 'C.UTF-8',
-      WECOM_CLI_CONFIG_DIR: dir,
+      WECOM_CLI_CONFIG_DIR: configDir,
       WECOM_CLI_LOG_DIR: logDir,
       WECOM_CLI_LOG_LEVEL: 'debug',
     },
@@ -186,7 +191,7 @@ async function startAuth(userId) {
 
   const sessionId = newSessionId();
   const s = {
-    userId, child, dir, url: null,
+    userId, child, dir, configDir, workDir, url: null,
     startedAt: Date.now(), state: 'starting',
     out: '', exitCode: null, reason: null, terminalAt: null,
   };
@@ -202,13 +207,13 @@ async function startAuth(userId) {
       s.exitCode = code;
       try {
         if (code === 0) {
-          const blob = await readBlob(s.dir);
+          const blob = await readBlob(s.configDir);
           if (!blob) {
             s.state = 'failed';
             s.reason = 'credentials_missing_after_success';
           } else {
             // Read the identity before the directory is cleaned up; failing to get it does not block persistence
-            const who = await readIdentity(s.dir);
+            const who = await readIdentity(s.configDir);
             s.identity = who;
             await onAuthorized(s.userId, blob, who);      // ← push-based persistence
             s.state = 'authorized';
@@ -245,7 +250,7 @@ async function startAuth(userId) {
     throw new Error('auth_start_failed: could not obtain the authorization link within 20s');
   }
   s.url = url;
-  s.qrPng = await readQrPng(dir);        // if unavailable, fall back to only the link; do not block the flow
+  s.qrPng = await readQrPng(workDir);        // if unavailable, fall back to only the link; do not block the flow
   if (s.state === 'starting') s.state = 'pending';
   return publicView(s, sessionId);
 }
