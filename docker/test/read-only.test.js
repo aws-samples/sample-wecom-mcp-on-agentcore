@@ -48,10 +48,11 @@ test('filterCatalog keeps only read methods when read-only is on', () => {
   assert.deepStrictEqual(Object.keys(filterCatalog(cat, true)), ['todo.list', 'mail.get']);
 });
 
-test('WECOM_READ_ONLY must be exactly "true" (case-insensitive) to switch on', () => {
-  assert.strictEqual(readOnlyFromEnv({ WECOM_READ_ONLY: 'true' }), true);
-  assert.strictEqual(readOnlyFromEnv({ WECOM_READ_ONLY: 'TRUE' }), true);
-  for (const v of [undefined, '', 'false', '1', 'yes']) {
+test('WECOM_READ_ONLY accepts 1, true or yes (case-insensitive), like deploy.sh', () => {
+  for (const v of ['true', 'TRUE', '1', 'yes', 'Yes', ' true ']) {
+    assert.strictEqual(readOnlyFromEnv({ WECOM_READ_ONLY: v }), true, v);
+  }
+  for (const v of [undefined, '', 'false', '0', 'no', 'on']) {
     assert.strictEqual(readOnlyFromEnv({ WECOM_READ_ONLY: v }), false, String(v));
   }
 });

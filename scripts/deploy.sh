@@ -27,9 +27,14 @@ BUILD_MODE="${WECOM_BUILD_MODE:-auto}"
 # Left empty here. The default is computed **after** argument parsing because it depends on
 # REGION, and REGION may be overridden by --region.
 REDIRECT_HOSTS="${WECOM_REDIRECT_HOSTS:-}"
-# --read-only (or WECOM_READ_ONLY=1): the runtime exposes only read methods, so an agent cannot be
-# talked into sending messages or mail, or changing documents, by text it has read.
-READ_ONLY="${WECOM_READ_ONLY:-0}"
+# --read-only (or WECOM_READ_ONLY=1|true|yes): the runtime exposes only read methods, so an agent
+# cannot be talked into sending messages or mail, or changing documents, by text it has read.
+# The mode is applied on every run: a later run without the flag switches read-only OFF again.
+case "$(printf '%s' "${WECOM_READ_ONLY:-}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes) READ_ONLY=1 ;;
+  ""|0|false|no) READ_ONLY=0 ;;
+  *) echo "Invalid WECOM_READ_ONLY=${WECOM_READ_ONLY} (use 1/true/yes or 0/false/no)"; exit 1 ;;
+esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --app) SLUG="$2"; shift 2 ;;
@@ -125,7 +130,11 @@ fi
 ACCOUNT_ID=$(aws_ sts get-caller-identity --query Account --output text)
 echo "  Account $ACCOUNT_ID / Region $REGION / Arch $ARCH"
 echo "  Image tag $IMAGE_TAG / Build mode $BUILD_MODE"
-[ "$READ_ONLY" = 1 ] && echo "  Read-only mode: only read methods are exposed"
+if [ "$READ_ONLY" = 1 ]; then
+  echo "  Read-only mode: on (only read methods are exposed)"
+else
+  echo "  Read-only mode: off (pass --read-only on every run to keep it on)"
+fi
 
 # ---------- ② SSM signing root key ----------
 say "② Signing root key"

@@ -43,7 +43,7 @@ AgentCore Runtime 信任中间层 Lambda 注入的 `X-Runtime-User-Id` 请求头
 - **35 个 Tier 1 工具**直接注册，覆盖常用的日程、会议、待办、消息、文档、智能表格、智能文档、表格、微盘、邮件、会话、通讯录和媒体操作。名单见 [`schemas/tier1.txt`](schemas/tier1.txt)。
 - **2 个 Meta 工具**按需调用其余方法（最近一次构建为 65 个）：`wecom_discover` 搜索方法并返回参数 schema，`wecom_invoke` 执行方法。
 
-如果只想开放读取类方法，部署时加 `--read-only`（或设置 `WECOM_READ_ONLY=1`），例如 `bash scripts/run-deploy.sh --region <区域> --read-only`。只读模式下，服务只保留方法名最后一段为 `get`、`list`、`search`、`query` 或 `download` 的方法。所有发送、创建、修改或删除类方法（例如 `message.send`、`mail.send`，以及 create、update、delete、append、upload 等方法）都会从 `tools/list`、`wecom_discover` 和 `wecom_invoke` 中移除。企业微信以后新增、且名称不符合上述规则的方法同样会被隐藏。只读模式默认关闭。开启或关闭都需要重新执行部署，之后 MCP 客户端可能需要刷新工具列表。Amazon Quick 连接器的工具列表是固定的，需要删除后重建连接器才能看到变化。
+如果只想开放读取类方法，部署时加 `--read-only`（或把 `WECOM_READ_ONLY` 设为 `1`、`true` 或 `yes`），例如 `bash scripts/run-deploy.sh --region <区域> --read-only`。只读模式下，服务只保留方法名最后一段为 `get`、`list`、`search`、`query` 或 `download` 的方法。所有发送、创建、修改或删除类方法（例如 `message.send`、`mail.send`，以及 create、update、delete、append、upload 等方法）都会从 `tools/list`、`wecom_discover` 和 `wecom_invoke` 中移除。企业微信以后新增、且名称不符合上述规则的方法同样会被隐藏。只读模式默认关闭，并且每次部署都会重新应用：每次执行部署都要带上 `--read-only`，包括 `--skip-image` 的部署，否则下一次部署会把它关掉。部署输出里总会打印 `Read-only mode: on` 或 `off`。开启或关闭都需要重新执行部署，之后 MCP 客户端可能需要刷新工具列表。Amazon Quick 连接器的工具列表是固定的，需要删除后重建连接器才能看到变化。
 
 ## 前置条件
 

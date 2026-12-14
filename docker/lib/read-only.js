@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Read-only mode: decides which WeCom methods may be exposed when WECOM_READ_ONLY=true.
+ * Read-only mode: decides which WeCom methods may be exposed when WECOM_READ_ONLY is 1, true or yes.
  *
  * Why it exists: in the default mode the same agent can read content written by other people
  * (mail, chat messages, documents) and also send messages or mail and modify objects. Text in
@@ -28,8 +28,9 @@ function filterCatalog(allTools, readOnly) {
   return Object.fromEntries(Object.entries(allTools).filter(([m]) => isReadMethod(m)));
 }
 
+/** Accepts 1/true/yes (case-insensitive), the same values as scripts/deploy.sh. */
 function readOnlyFromEnv(env = process.env) {
-  return String(env.WECOM_READ_ONLY || '').toLowerCase() === 'true';
+  return ['1', 'true', 'yes'].includes(String(env.WECOM_READ_ONLY || '').trim().toLowerCase());
 }
 
 module.exports = { READ_VERBS, isReadMethod, filterCatalog, readOnlyFromEnv };

@@ -54,7 +54,7 @@ const SCHEMA_DIR = process.env.WECOM_SCHEMA_DIR || '/app/schemas';
 
 // ---------- Tool catalog (generated at build time by tools/extract-schemas.py + tools/to_mcp_schema.py) ----------
 
-// Read-only mode (WECOM_READ_ONLY=true, set by `deploy.sh --read-only`) removes every method that
+// Read-only mode (WECOM_READ_ONLY=true, set by `deploy.sh --read-only`; 1 and yes also work) removes every method that
 // sends, creates, changes or deletes, from tools/list, wecom_discover and wecom_invoke alike.
 // See lib/read-only.js for why and how methods are classified.
 const READ_ONLY = readOnlyFromEnv();

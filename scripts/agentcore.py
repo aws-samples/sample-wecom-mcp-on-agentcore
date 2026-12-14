@@ -32,7 +32,7 @@ def _boto3():
     try:
         import boto3                      # noqa: PLC0415
     except ImportError:
-        sys.exit('Missing boto3: pip3 install boto3')
+        sys.exit('Missing boto3: pip install -r scripts/requirements.txt')
     return boto3
 
 ENDPOINT_NAME = 'ep'
